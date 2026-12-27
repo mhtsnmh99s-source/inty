@@ -21,7 +21,9 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 /* ---------- baza w telefonie (IndexedDB) ---------- */
 const PREVIEW = document.documentElement.hasAttribute("data-preview");
 let db, images = {}, savedDraft = null;
-let state = { entries: [], favs: [], custom: [], places: [], ejac: [], edits: {}, hidden: [] };
+const GADGETS = [["g-bielizna", "Bielizna erotyczna"], ["g-pingwinek", "Pingwinek"], ["g-wibrator", "Wibrator"], ["g-dildo", "Dildo"]];
+const emptyState = () => ({ entries: [], favs: [], custom: [], places: [], ejac: [], edits: {}, hidden: [], gadgets: GADGETS.map(([id, name]) => ({ id, name })) });
+let state = emptyState();
 const openDb = () => new Promise((ok, no) => {
   const r = indexedDB.open("intymnik", 1);
   r.onupgradeneeded = () => { r.result.createObjectStore("kv"); r.result.createObjectStore("img"); };
@@ -36,7 +38,7 @@ async function load() {
   db = await openDb();
   await new Promise((ok, no) => {
     const t = db.transaction(["kv", "img"]);
-    t.objectStore("kv").get("state").onsuccess = e => { if (e.target.result) state = { ...state, ...e.target.result }; };
+    t.objectStore("kv").get("state").onsuccess = e => { if (e.target.result) { state = { ...state, ...e.target.result }; state.entries.forEach(x => { x.gear ??= []; }); } };
     t.objectStore("kv").get("draft").onsuccess = e => { savedDraft = e.target.result || null; };
     t.objectStore("kv").get("lock").onsuccess = e => { lock = e.target.result || null; };
     t.objectStore("img").openCursor().onsuccess = e => { const c = e.target.result; if (c) { images[c.key] = c.value; c.continue(); } };
@@ -64,7 +66,7 @@ const hashPin = async (pin, salt) => {
 const saveLock = next => write(kv => next ? kv.put(next, "lock") : kv.delete("lock")).then(() => { lock = next; });
 function showPad(title, msg = "") {
   const key = (v, t = v, l = v) => `<button data-act="key" data-v="${v}" aria-label="${l}">${t}</button>`;
-  $("#lock").innerHTML = `<h1>${esc(title)}</h1><p id="pin-msg" role="status">${esc(msg)}</p><div class="dots" id="dots"></div><div class="keys">${[1,2,3,4,5,6,7,8,9].map(n => key(n)).join("")}${locked ? `<button class="small" data-act="forgot">Nie pamiętam</button>` : `<button class="small" data-act="pincancel">Anuluj</button>`}${key(0)}${key("del", "⌫", "Usuń cyfrę")}</div>`;
+  $("#lock").innerHTML = `<h1>${esc(title)}</h1><p id="pin-msg" role="status">${esc(msg)}</p><div class="dots" id="dots"></div><div class="keys">${[1,2,3,4,5,6,7,8,9].map(n => key(n)).join("")}${locked ? `<button class="small" data-act="forgot">Nie pamiętam</button>` : `<button class="small" data-act="pincancel">Anuluj</button>`}${key(0)}${key("del", "⌫", "Usuń cyfrę")}</div>${locked && lock?.bio ? `<button class="btn sec face" data-act="bio">Odblokuj Face ID</button>` : ""}`;
   $("#lock").hidden = false; typed = ""; drawDots();
   ["#view", "#tabs", "#sheets"].forEach(x => { $(x).inert = true; });
 }
@@ -94,17 +96,37 @@ async function checkPin(title) {
   }
   return !lock;
 }
+// Face ID / Touch ID: iPhone sam sprawdza twarz, aplikacja dostaje tylko potwierdzenie. PIN zostaje jako zapas.
+const bioAvailable = async () => !PREVIEW && !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
+const random = n => crypto.getRandomValues(new Uint8Array(n));
+async function bioCreate() {
+  const c = await navigator.credentials.create({ publicKey: { challenge: random(32), rp: { name: "Inty" }, user: { id: random(16), name: "Inty", displayName: "Inty" }, pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "discouraged", userVerification: "required" }, timeout: 60000 } });
+  return [...new Uint8Array(c.rawId)];
+}
+async function bioCheck(signal) {
+  const c = await navigator.credentials.get({ signal, publicKey: { challenge: random(32), allowCredentials: [{ type: "public-key", id: Uint8Array.from(lock.bio), transports: ["internal"] }], userVerification: "required", timeout: 60000 } });
+  return !!(new Uint8Array(c.response.authenticatorData)[32] & 4); // bit UV: użytkownik zweryfikowany
+}
+let bioBusy = false, bioAbort = null;
+// Dotknięcie przycisku przerywa wcześniejszą, być może zawieszoną próbę i zaczyna nową.
+async function bioUnlock(quiet) {
+  if (!locked || !lock?.bio) return;
+  bioAbort?.abort(); const mine = bioAbort = new AbortController();
+  try {
+    if (await bioCheck(mine.signal) && locked && mine === bioAbort) { if (lock.fails) await saveLock({ ...lock, fails: 0, until: 0 }).catch(() => {}); pinRun++; endPin(null); }
+  } catch { if (!quiet && mine === bioAbort) toast("Face ID nie zadziałało. Wpisz PIN."); } finally { if (mine === bioAbort) bioAbort = null; }
+}
 async function lockNow() {
   if (!lock || locked) return;
   locked = true; answer(false); pinRun++; endPin(null); document.body.classList.add("locked");
-  await checkPin("Wpisz PIN"); locked = false; document.body.classList.remove("locked"); hidePad();
+  bioUnlock(true); await checkPin("Wpisz PIN"); locked = false; bioAbort?.abort(); bioAbort = null; document.body.classList.remove("locked"); hidePad();
 }
 async function newPin() {
   pinRun++; const a = await readPin("Nowy PIN", "Wpisz 4 cyfry"); if (!a) return;
   const b = await readPin("Powtórz PIN", "Wpisz te same 4 cyfry"); if (!b) return;
   if (a !== b) { toast("PIN-y się różnią. Spróbuj ponownie."); return; }
   const salt = [...crypto.getRandomValues(new Uint8Array(16))];
-  try { await saveLock({ salt, hash: await hashPin(a, salt), fails: 0, until: 0 }); toast("Blokada PIN włączona"); } catch { toast("Nie udało się włączyć blokady."); }
+  try { await saveLock({ salt, hash: await hashPin(a, salt), fails: 0, until: 0, ...(lock?.bio ? { bio: lock.bio } : {}) }); toast("Blokada PIN włączona"); } catch { toast("Nie udało się włączyć blokady."); }
 }
 document.addEventListener("visibilitychange", () => {
   if (!lock) return;
@@ -150,7 +172,7 @@ const banner = () => PREVIEW ? `<div class="card"><strong>Wersja próbna</strong
 function entryCard(e) {
   return `<button class="card" data-act="edit" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place || "Bez miejsca")}</strong>${e.rating ? `<span class="score">★ ${e.rating}/10</span>` : ""}</div>
   <div class="mut">${[e.dur && dur(e.dur), e.ejac.join(", ")].filter(Boolean).map(esc).join(" · ")}</div>
-  ${e.pos.length ? `<div class="mini">${e.pos.map(posById).map(p => `<div>${picture(p)}<span>${esc(p.name)}</span></div>`).join("")}</div>` : ""}${e.note ? `<p class="mut">${esc(e.note)}</p>` : ""}</button>`;
+  ${e.pos.length ? `<div class="mini">${e.pos.map(posById).map(p => `<div>${picture(p)}<span>${esc(p.name)}</span></div>`).join("")}</div>` : ""}${e.gear.length ? `<div class="mini tiny">${e.gear.map(gadgetById).map(g => `<div>${picture(g)}<span>${esc(g.name)}</span></div>`).join("")}</div>` : ""}${e.note ? `<p class="mut">${esc(e.note)}</p>` : ""}</button>`;
 }
 function calView() {
   const { y, m } = ui, today = todayIso(), n = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() + 6) % 7;
@@ -205,6 +227,7 @@ function statsView() {
   <h2>Najwyżej oceniane pozycje</h2>${bars(rated)}
   <h2>Ulubione (oznaczone sercem)</h2>${state.favs.length ? `<div class="chips">${state.favs.map(id => `<button class="chip" data-act="detail" data-v="${esc(id)}">♥ ${esc(posById(id).name)} · ${times(used.filter(u => u === id).length)}</button>`).join("")}</div>` : `<p class="mut">Oznacz pozycję sercem w zakładce Pozycje.</p>`}
   <h2>Kategorie pozycji</h2>${bars(tally(used.map(id => catName(posById(id).cat))))}
+  <h2>Gadżety</h2>${bars(tally(es.flatMap(e => e.gear)).map(([id, n]) => [gadgetById(id).name, n]))}
   <h2>Miejsce ejakulacji</h2>${bars(tally(es.flatMap(e => e.ejac)))}
   <h2>Gdzie</h2>${bars(tally(es.map(e => e.place).filter(Boolean)))}`;
 }
@@ -259,14 +282,22 @@ const posView = () => `<h1>Pozycje</h1><p class="mut">${allPos().length} pozycji
 /* ---------- dane ---------- */
 const setView = () => `<h1>Dane</h1><div class="card"><strong>Wszystko jest tylko w tym telefonie</strong><p class="mut">Aplikacja niczego nie wysyła do internetu. Usunięcie jej ikony kasuje też wpisy, dlatego co jakiś czas zapisz kopię.</p><p>Wpisy: ${state.entries.length}<br>Obrazki: ${Object.keys(images).length}</p></div>
 <p class="mut">Plik kopii nie jest zaszyfrowany. Trzymaj go w bezpiecznym miejscu.</p>
-<h2>Blokada PIN</h2><p class="mut">${lock ? "Włączona. Aplikacja pyta o PIN po uruchomieniu i po 30 sekundach w tle." : "Wyłączona. Każdy, kto odblokuje telefon, może otworzyć aplikację."} PIN-u nie da się odzyskać, można tylko usunąć dane i wczytać kopię.</p>
-<div class="stack" style="margin-bottom:28px">${lock ? `<button class="btn sec" data-act="pinchange">Zmień PIN</button><button class="btn txt" data-act="pinoff">Wyłącz blokadę</button>` : `<button class="btn sec" data-act="pinon">Włącz blokadę PIN</button>`}</div>
+<h2>Blokada PIN</h2><p class="mut">${lock ? "Włączona. Aplikacja pyta o PIN po uruchomieniu i po 30 sekundach w tle." : "Wyłączona. Każdy, kto odblokuje telefon, może otworzyć aplikację."} PIN-u nie da się odzyskać, można tylko usunąć dane i wczytać kopię.${lock ? "" : " Po włączeniu PIN-u możesz dodać Face ID."}</p>
+<div class="stack" style="margin-bottom:28px">${lock ? `${PREVIEW ? `<p class="mut">Face ID działa tylko w aplikacji zainstalowanej na iPhonie.</p>` : lock.bio ? `<button class="btn sec" data-act="biooff">Wyłącz Face ID</button>` : `<button class="btn" data-act="bioon">Włącz Face ID</button>`}<button class="btn sec" data-act="pinchange">Zmień PIN</button><button class="btn txt" data-act="pinoff">Wyłącz blokadę</button>` : `<button class="btn sec" data-act="pinon">Włącz blokadę PIN</button>`}</div>
 <h2>Kopia zapasowa</h2><div class="stack">${PREVIEW ? `<p class="mut">Zapis kopii do pliku działa w wersji zainstalowanej, nie w podglądzie.</p>` : `<button class="btn" data-act="export">Zapisz kopię</button>`}<label class="btn sec">Wczytaj kopię<input id="import" type="file" accept=".json,application/json" hidden></label><button class="btn txt" data-act="wipe">Usuń wszystkie dane</button></div>`;
 
 function render() {
   $("#view").innerHTML = { home: homeView, cal: calView, stats: statsView, game: gameView, pos: posView, set: setView }[ui.tab]();
   document.querySelectorAll("#tabs button").forEach(b => b.dataset.v === ui.tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
 }
+
+/* ---------- gadżety ---------- */
+const gadgetById = id => state.gadgets.find(g => g.id === id) || { id, name: "Nieznany gadżet" };
+const gearTiles = (list, action, sel) => list.map(g => `<button class="gad" data-act="${action}" data-v="${esc(g.id)}" ${sel ? `aria-pressed="${sel.includes(g.id)}"` : ""}>${picture(g)}<span>${esc(g.name)}</span></button>`).join("");
+const gearPick = () => `<div class="gads">${gearTiles(state.gadgets.filter(g => !g.off || draft.gear.includes(g.id)), "gear", draft.gear)}</div><div class="chips"><button class="chip" data-act="newgear">+ Własny</button><button class="chip" data-act="gears">Zdjęcia i nazwy</button></div>`;
+let gearForm;
+const gearHtml = () => `${head(gearForm.id ? "Gadżet" : "Nowy gadżet")}<div>${gearForm.img ? `<img class="shot" src="${esc(gearForm.img)}" alt="">` : ""}<h2>Nazwa</h2><input id="g-name" maxlength="60" aria-label="Nazwa" value="${esc(gearForm.name)}"><div class="stack"><label class="btn sec">${gearForm.img ? "Zmień zdjęcie" : "Dodaj zdjęcie"}<input id="g-file" type="file" accept="image/*" hidden></label><button class="btn" data-act="savegear">Zapisz</button>${gearForm.id ? `<button class="btn txt" data-act="delgear">Usuń gadżet</button>` : ""}</div></div>`;
+function openGear(id) { gearForm = { id, name: id ? gadgetById(id).name : "", img: id && images[id] || "", fresh: false }; openSheet({ html: gearHtml }); }
 
 /* ---------- arkusze ---------- */
 let sheets = [];
@@ -290,13 +321,14 @@ const formHtml = () => `${head(draft.id ? "Wpis" : "Nowy wpis", `<button data-ac
 <h2>Czas trwania <span id="dur-now" class="score">${draft.dur ? dur(draft.dur) : ""}</span></h2><div class="chips" style="margin-bottom:10px">${DURATIONS.map(d => `<button class="chip" data-act="dur" data-v="${d}" aria-pressed="${draft.dur === d}">${d} min</button>`).join("")}</div><input id="f-dur" type="number" inputmode="numeric" min="1" max="1440" placeholder="Inny czas w minutach" aria-label="Czas w minutach" value="${draft.dur || ""}">
 <h2>Gdzie</h2>${chipSet("place", union(union(PLACES, state.places), draft.place ? [draft.place] : []), [draft.place])}
 <h2>Pozycje</h2>${draft.pos.length ? `<div class="plist" style="margin-bottom:10px">${draft.pos.map(id => { const p = posById(id); return `<div class="pos"><button data-act="detail" data-v="${esc(id)}">${picture(p)}<span><b>${esc(p.name)}</b></span></button><button class="x" data-act="unpick" data-v="${esc(id)}" aria-label="Usuń: ${esc(p.name)}">×</button></div>`; }).join("")}</div>` : ""}<button class="btn sec" data-act="picker">${draft.pos.length ? "Dodaj kolejne pozycje" : "Wybierz pozycje"}</button>
+<h2>Gadżety</h2>${gearPick()}
 <h2>Miejsce ejakulacji</h2>${chipSet("ejac", union(union(EJAC, state.ejac), draft.ejac), draft.ejac)}
 <h2>Ocena <span class="score">${draft.rating ? draft.rating + "/10" : ""}</span></h2><div class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-act="rate" data-v="${i + 1}" class="${i < draft.rating ? "on" : ""}" aria-label="${i + 1} na 10">${STAR}</button>`).join("")}</div>
 <h2>Notatka</h2><textarea id="f-note" aria-label="Notatka" placeholder="Opcjonalnie">${esc(draft.note)}</textarea>
 <div class="stack"><button class="btn" data-act="save">Zapisz</button>${draft.id ? `<button class="btn txt" data-act="del">Usuń wpis</button>` : ""}</div></div>`;
-const blank = (date, min = null) => ({ id: "", date, place: "", pos: date === todayIso() && todayPick() ? [todayPick()] : [], ejac: [], dur: min, rating: 0, note: "" });
+const blank = (date, min = null) => ({ id: "", date, place: "", pos: date === todayIso() && todayPick() ? [todayPick()] : [], ejac: [], gear: [], dur: min, rating: 0, note: "" });
 // fresh = false: szkic po stoperze lub przywrócony, zamknięcie zawsze pyta o potwierdzenie
-function openForm(e, fresh = true) { draft = structuredClone(e); original = fresh ? JSON.stringify(draft) : ""; openSheet({ form: true, html: formHtml }); }
+function openForm(e, fresh = true) { draft = structuredClone(e); draft.gear ??= []; original = fresh ? JSON.stringify(draft) : ""; openSheet({ form: true, html: formHtml }); }
 const pickHtml = () => `${head("Pozycje", `<span class="mut">${draft.pos.length} wybrane</span>`, "Gotowe")}<div>${posFilters()}<div id="grid">${posGrid(draft.pos)}</div></div>`;
 const picking = () => sheets.some(s => s.picker);
 function detailHtml(id) {
@@ -341,7 +373,7 @@ async function addOption(key, field) {
 let saving = false;
 async function eraseAll() {
   try { await write((k, im) => { k.clear(); im.clear(); }); } catch { toast("Nie udało się usunąć danych."); return false; }
-  state = { entries: [], favs: [], custom: [], places: [], ejac: [], edits: {}, hidden: [] }; images = {}; game = null; lock = null; toast("Usunięto dane"); return true;
+  state = emptyState(); images = {}; game = null; lock = null; toast("Usunięto dane"); return true;
 }
 const acts = {
   tab: v => { ui.tab = v; ui.q = ""; ui.open = []; render(); scrollTo(0, 0); },
@@ -369,6 +401,29 @@ const acts = {
   rate: v => { draft.rating = draft.rating === +v ? 0 : +v; draw(); },
   unpick: v => { draft.pos = toggle(draft.pos, v); draw(); },
   pick: v => { draft.pos = toggle(draft.pos, v); keepDraft(); closeSheet(); },
+  gear: v => { draft.gear = toggle(draft.gear, v); draw(); },
+  newgear: () => openGear(""),
+  gears: () => openSheet({ html: () => `${head("Gadżety", "", "Gotowe")}<div><p class="mut">Dotknij gadżetu, aby dodać zdjęcie, zmienić nazwę lub go usunąć.</p><div class="gads">${gearTiles(state.gadgets.filter(g => !g.off), "editgear")}</div><div class="stack"><button class="btn sec" data-act="newgear">Dodaj własny gadżet</button></div></div>` }),
+  editgear: v => openGear(v),
+  savegear: async () => {
+    if (saving) return; const { id, img, fresh } = gearForm, name = gearForm.name.trim(); if (!name) return toast("Wpisz nazwę.");
+    saving = true;
+    try {
+      const nid = id || "g-" + uid();
+      if (!await commit(s => { if (id) s.gadgets.find(g => g.id === id).name = name; else s.gadgets.push({ id: nid, name }); })) return;
+      if (fresh && !await saveImage(nid, img)) return;
+      if (!id) { draft.gear.push(nid); keepDraft(); }
+      closeSheet(); toast("Zapisano gadżet");
+    } finally { saving = false; }
+  },
+  delgear: async () => {
+    const id = gearForm.id, used = state.entries.some(e => e.gear.includes(id));
+    if (!await ask(`Usunąć „${gadgetById(id).name}”?${used ? " Zostanie w dotychczasowych wpisach." : ""}`, "Usuń gadżet")) return;
+    if (!await commit(s => { if (used) s.gadgets.find(g => g.id === id).off = true; else s.gadgets = s.gadgets.filter(g => g.id !== id); })) return;
+    if (!used) { write((k, im) => im.delete(id)).catch(() => {}); delete images[id]; }
+    if (!state.entries.some(e => e.id === draft.id && e.gear.includes(id))) { draft.gear = draft.gear.filter(x => x !== id); keepDraft(); }
+    closeSheet(); toast("Usunięto gadżet");
+  },
   picker: () => { ui.q = ""; ui.open = []; openSheet({ picker: true, html: pickHtml }); },
   fold: v => { if (ui.q.trim()) return; ui.open = toggle(ui.open, v); drawGrid(); (sheets.at(-1)?.el || document).querySelector(`[data-act="fold"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
   "add-place": () => inputSheet("Nowe miejsce", "do-place"), "do-place": () => addOption("places", "place"),
@@ -426,6 +481,15 @@ const acts = {
   pinon: async () => { await newPin(); if (!locked) hidePad(); render(); },
   pinchange: async () => { if (await checkPin("Obecny PIN")) await newPin(); if (!locked) hidePad(); render(); },
   pinoff: async () => { if (await checkPin("Obecny PIN")) { try { await saveLock(null); toast("Blokada wyłączona"); } catch { toast("Nie udało się wyłączyć blokady."); } } if (!locked) hidePad(); render(); },
+  bio: () => bioUnlock(false),
+  bioon: async () => {
+    if (bioBusy) return; bioBusy = true;
+    try {
+      if (!await bioAvailable()) return toast("Face ID nie jest dostępne na tym urządzeniu.");
+      const bio = await bioCreate(); if (!lock) return; await saveLock({ ...lock, bio }); render(); toast("Face ID włączone");
+    } catch { toast("Nie udało się włączyć Face ID."); } finally { bioBusy = false; }
+  },
+  biooff: async () => { const { bio, ...rest } = lock; try { await saveLock(rest); render(); toast("Face ID wyłączone"); } catch { toast("Nie udało się wyłączyć Face ID."); } },
   forgot: async () => {
     if (!await ask("Bez PIN-u można tylko usunąć wszystkie wpisy i obrazki, a potem wczytać kopię. Usunąć dane?", "Usuń wszystko")) return;
     if (await eraseAll()) { while (sheets.length) sheets.pop().el.remove(); document.body.style.overflow = ""; pinRun++; endPin(null); render(); }
@@ -437,10 +501,11 @@ const acts = {
   },
   wipe: async () => { if (await ask("Usunąć wszystkie wpisy, ustawienia, obrazki i PIN? Tego nie da się cofnąć.", "Usuń wszystko") && await eraseAll()) render(); }
 };
-document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; acts[b.dataset.act](b.dataset.v); if (["place","ejac","dur","rate","unpick","date","do-place","do-ejac"].includes(b.dataset.act)) keepDraft(); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; acts[b.dataset.act](b.dataset.v); if (["place","ejac","dur","rate","unpick","gear","date","do-place","do-ejac"].includes(b.dataset.act)) keepDraft(); });
 document.addEventListener("input", e => {
   const { id, value } = e.target;
   if (id === "q") { ui.q = value; drawGrid(); }
+  if (id === "g-name") gearForm.name = value;
   if (id === "f-date") draft.date = value;
   if (id === "f-note") { draft.note = value; keepDraft(); }
   if (id === "f-dur") { draft.dur = value === "" ? null : +value; $("#dur-now").textContent = draft.dur > 0 ? dur(draft.dur) : ""; e.target.closest(".sheet").querySelectorAll('[data-act="dur"]').forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === draft.dur)); }
@@ -451,6 +516,7 @@ document.addEventListener("change", async e => {
   if (e.target.dataset.img) {
     try { if (await saveImage(e.target.dataset.img, await toJpeg(f))) { draw(); toast("Dodano obrazek"); } } catch { toast("Nie udało się dodać tego obrazka."); }
   }
+  if (e.target.id === "g-file") { try { gearForm.img = await toJpeg(f); gearForm.fresh = true; draw(); } catch { toast("Nie udało się dodać tego zdjęcia."); } }
   if (e.target.id === "bulk") {
     const files = [...e.target.files]; e.target.value = ""; let bad = 0; queue = []; done = 0; toast("Wczytuję obrazki…");
     for (const x of files) try { queue.push(await toJpeg(x)); } catch { bad++; }
@@ -471,12 +537,13 @@ function readBackup(b) {
   const strs = a => (Array.isArray(a) ? a : []).filter(x => typeof x === "string"), s = b.state;
   const entries = s.entries.map(e => {
     if (!/^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(e.date)) throw 0;
-    return { id: String(e.id || uid()), date: e.date, place: String(e.place || ""), pos: strs(e.pos), ejac: strs(e.ejac), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || "") };
+    return { id: String(e.id || uid()), date: e.date, place: String(e.place || ""), pos: strs(e.pos), ejac: strs(e.ejac), gear: strs(e.gear), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || "") };
   });
   const custom = (s.custom || []).map(p => ({ id: String(p.id), name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }));
   const edits = Object.fromEntries(Object.entries(s.edits || {}).filter(([k, p]) => p?.name && BASE_POSITIONS.some(b => b.id === k)).map(([k, p]) => [k, { name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }]));
+  const gadgets = Array.isArray(s.gadgets) ? s.gadgets.filter(g => g?.id && g.name).map(g => ({ id: String(g.id), name: String(g.name), ...(g.off ? { off: true } : {}) })) : emptyState().gadgets;
   const pics = Object.fromEntries(Object.entries(b.images || {}).filter(([, v]) => /^data:image\/jpeg;base64,/.test(v)));
-  return { next: { entries, favs: strs(s.favs), custom, places: strs(s.places), ejac: strs(s.ejac), edits, hidden: strs(s.hidden) }, pics };
+  return { next: { entries, favs: strs(s.favs), custom, places: strs(s.places), ejac: strs(s.ejac), edits, hidden: strs(s.hidden), gadgets }, pics };
 }
 load().catch(e => { if (!PREVIEW) throw e; db = null; }).then(() => { lockNow(); render(); if (savedDraft) openForm(savedDraft, false); navigator.storage?.persist?.().catch(() => {}); })
   .catch(() => { $("#view").innerHTML = "<h1>Brak dostępu do pamięci</h1><p>Wyłącz tryb prywatny w Safari i otwórz aplikację ponownie.</p>"; });
