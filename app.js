@@ -7,6 +7,7 @@ const PLACES = ["Sypialnia","Salon","Kuchnia","Łazienka","Prysznic","Wanna","U 
 const EJAC = ["W pochwie","W prezerwatywie","W ustach","W odbycie","Na brzuchu","Na piersiach","Na plecach","Na pośladkach","Na udach","Na twarzy","Na dłoniach","Na pościeli","Bez ejakulacji"];
 const PARTS = ["Rano", "Przed południem", "Po południu", "Wieczór", "Noc"];
 const partOf = h => h < 5 || h >= 22 ? "Noc" : h < 9 ? "Rano" : h < 12 ? "Przed południem" : h < 18 ? "Po południu" : "Wieczór";
+const RATINGS = [["😤", "Beznadziejnie"], ["😞", "Bardzo słabo"], ["😕", "Słabo"], ["😐", "Tak sobie"], ["🙂", "W porządku"], ["😊", "Dobrze"], ["😏", "Bardzo dobrze"], ["😍", "Świetnie"], ["🤩", "Rewelacyjnie"], ["🔥", "Boski seks"]]; // oceny 1–10
 const DURATIONS = [10, 15, 20, 30, 45, 60, 90];
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.9 3.2 1.2-6.6L2.5 9.5l6.6-.9z"/></svg>';
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.500 2 12 2 8a5.200 5.200 0 0 1 10-2 5.200 5.200 0 0 1 10 2c0 4-3 7.500-10 13z"/></svg>';
@@ -187,7 +188,7 @@ const banner = () => PREVIEW ? `<div class="card"><strong>Wersja próbna</strong
 
 /* ---------- kalendarz ---------- */
 function entryCard(e) {
-  return `<button class="card" data-act="edit" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place || "Bez miejsca")}</strong>${e.rating ? `<span class="score">★ ${e.rating}/10</span>` : ""}</div>
+  return `<button class="card" data-act="edit" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place || "Bez miejsca")}</strong>${e.rating ? `<span class="score">${RATINGS[e.rating - 1][0]} ${e.rating}/10</span>` : ""}</div>
   <div class="mut">${[e.part, e.dur && dur(e.dur), e.ejac.join(", ")].filter(Boolean).map(esc).join(" · ")}</div>
   ${e.pos.length ? `<div class="mini">${e.pos.map(posById).map(p => `<div>${picture(p)}<span>${esc(p.name)}</span></div>`).join("")}</div>` : ""}${e.gear.length ? `<div class="mini tiny">${e.gear.map(gadgetById).map(g => `<div>${picture(g)}<span>${esc(g.name)}</span></div>`).join("")}</div>` : ""}${e.note ? `<p class="mut">${esc(e.note)}</p>` : ""}</button>`;
 }
@@ -357,7 +358,7 @@ const formHtml = () => `${head(draft.id ? "Wpis" : "Nowy wpis", `<button data-ac
 <h2>Pozycje</h2>${draft.pos.length ? `<div class="plist" style="margin-bottom:10px">${draft.pos.map(id => { const p = posById(id); return `<div class="pos"><button data-act="detail" data-v="${esc(id)}">${picture(p)}<span><b>${esc(p.name)}</b></span></button><button class="x" data-act="unpick" data-v="${esc(id)}" aria-label="Usuń: ${esc(p.name)}">×</button></div>`; }).join("")}</div>` : ""}<button class="btn sec" data-act="picker">${draft.pos.length ? "Dodaj kolejne pozycje" : "Wybierz pozycje"}</button>
 <h2>Gadżety</h2>${gearPick()}
 <h2>Miejsce ejakulacji</h2>${chipSet("ejac", union(state.lists.ejac, draft.ejac), draft.ejac)}
-<h2>Ocena <span class="score">${draft.rating ? draft.rating + "/10" : ""}</span></h2><div class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-act="rate" data-v="${i + 1}" class="${i < draft.rating ? "on" : ""}" aria-label="${i + 1} na 10">${STAR}</button>`).join("")}</div>
+<h2>Ocena <span class="score">${draft.rating ? draft.rating + "/10" : ""}</span></h2><div class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-act="rate" data-v="${i + 1}" class="${i < draft.rating ? "on" : ""}" aria-label="${i + 1} na 10: ${RATINGS[i][1]}">${STAR}</button>`).join("")}</div><p class="verdict" role="status">${draft.rating ? `<span aria-hidden="true">${RATINGS[draft.rating - 1][0]}</span> ${RATINGS[draft.rating - 1][1]}` : ""}</p>
 <h2>Notatka</h2><textarea id="f-note" aria-label="Notatka" placeholder="Opcjonalnie">${esc(draft.note)}</textarea>
 <div class="stack"><button class="btn" data-act="save">Zapisz</button>${draft.id ? `<button class="btn txt" data-act="del">Usuń wpis</button>` : ""}</div></div>`;
 const blank = (date, min = null) => ({ id: "", date, part: "", place: "", pos: date === todayIso() && todayPick() ? [todayPick()] : [], ejac: [], gear: [], dur: min, rating: 0, note: "" });
