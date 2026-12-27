@@ -1,0 +1,407 @@
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const MONTHS = ["styczeń","luty","marzec","kwiecień","maj","czerwiec","lipiec","sierpień","wrzesień","październik","listopad","grudzień"];
+const MONTHS_GEN = ["stycznia","lutego","marca","kwietnia","maja","czerwca","lipca","sierpnia","września","października","listopada","grudnia"];
+const PLACES = ["Sypialnia","Salon","Kuchnia","Łazienka","Prysznic","Wanna","U partnera / partnerki","Hotel","Samochód","Plener","Plaża","Namiot","Jacuzzi / basen","Biuro"];
+const EJAC = ["W pochwie","W prezerwatywie","W ustach","W odbycie","Na brzuchu","Na piersiach","Na plecach","Na pośladkach","Na udach","Na twarzy","Na dłoniach","Na pościeli","Bez ejakulacji"];
+const DURATIONS = [10, 15, 20, 30, 45, 60, 90];
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.9 3.2 1.2-6.6L2.5 9.5l6.6-.9z"/></svg>';
+const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.500 2 12 2 8a5.200 5.200 0 0 1 10-2 5.200 5.200 0 0 1 10 2c0 4-3 7.500-10 13z"/></svg>';
+const pad = n => String(n).padStart(2, "0");
+const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const ago = k => { const d = new Date(); d.setDate(d.getDate() - k); return iso(d.getFullYear(), d.getMonth(), d.getDate()); };
+const todayIso = () => { const d = new Date(); return iso(d.getFullYear(), d.getMonth(), d.getDate()); };
+const niceDate = s => { const [y, m, d] = s.split("-"); return `${+d} ${MONTHS_GEN[m - 1]} ${y}`; };
+const times = n => n === 1 ? "1 raz" : `${n} razy`;
+const dur = m => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} godz.${m % 60 ? ` ${m % 60} min` : ""}`; };
+const dec = n => n.toFixed(1).replace(".", ",");
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* ---------- baza w telefonie (IndexedDB) ---------- */
+const PREVIEW = document.documentElement.hasAttribute("data-preview");
+let db, images = {}, savedDraft = null;
+let state = { entries: [], favs: [], custom: [], places: [], ejac: [], edits: {}, hidden: [] };
+const openDb = () => new Promise((ok, no) => {
+  const r = indexedDB.open("intymnik", 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore("kv"); r.result.createObjectStore("img"); };
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+const write = fn => !db ? Promise.resolve() : new Promise((ok, no) => {
+  const t = db.transaction(["kv", "img"], "readwrite");
+  t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error);
+  fn(t.objectStore("kv"), t.objectStore("img"));
+});
+async function load() {
+  db = await openDb();
+  await new Promise((ok, no) => {
+    const t = db.transaction(["kv", "img"]);
+    t.objectStore("kv").get("state").onsuccess = e => { if (e.target.result) state = { ...state, ...e.target.result }; };
+    t.objectStore("kv").get("draft").onsuccess = e => { savedDraft = e.target.result || null; };
+    t.objectStore("img").openCursor().onsuccess = e => { const c = e.target.result; if (c) { images[c.key] = c.value; c.continue(); } };
+    t.oncomplete = ok; t.onerror = () => no(t.error);
+  });
+}
+// Zmiana trafia na ekran dopiero po udanym zapisie.
+async function commit(change, extra) {
+  const next = structuredClone(state); change(next);
+  try { await write(kv => { kv.put(next, "state"); extra?.(kv); }); state = next; return true; }
+  catch { toast("Nie udało się zapisać. Sprawdź wolne miejsce w telefonie."); return false; }
+}
+// Szkic wpisu przetrwa zamknięcie aplikacji w trakcie wypełniania.
+const keepDraft = () => write(kv => kv.put(draft, "draft")).catch(() => {});
+const dropDraft = () => write(kv => kv.delete("draft")).catch(() => {});
+let toastTimer;
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 3000); }
+
+/* ---------- pomocnicze ---------- */
+// Poprawki do wbudowanych pozycji są osobno, więc oryginał zawsze można przywrócić.
+// Usunięte pozycje są tylko ukryte, żeby stare wpisy i statystyki zachowały nazwy.
+const everyPos = () => [...BASE_POSITIONS.map(p => Object.hasOwn(state.edits, p.id) ? { ...p, ...state.edits[p.id] } : p), ...state.custom];
+const allPos = () => everyPos().filter(p => !state.hidden.includes(p.id));
+const isCustom = id => state.custom.some(p => p.id === id);
+const validCat = c => CATEGORIES.some(x => x[0] === c) ? c : "wlasne";
+const posById = id => everyPos().find(p => p.id === id) || { id, name: "Nieznana pozycja", desc: "", cat: "" };
+const catName = c => c === "wlasne" ? "Własne" : CATEGORIES.find(x => x[0] === c)?.[1] || "";
+const tally = list => { const m = new Map(); list.forEach(x => m.set(x, (m.get(x) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]); };
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const now = new Date();
+const ui = { tab: "home", y: now.getFullYear(), m: now.getMonth(), day: todayIso(), span: "month", sy: now.getFullYear(), sm: now.getMonth(), q: "", open: [] };
+const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+
+/* ---------- start ---------- */
+const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600); return `${h ? h + ":" : ""}${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
+function homeView() {
+  const t = state.timer, last = [...state.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+  const month = state.entries.filter(e => e.date.startsWith(todayIso().slice(0, 7))).length;
+  return `<section class="watch"><button class="dial ${t ? "run" : ""}" data-act="${t ? "stop" : "start"}"><span id="clock" role="timer">${t ? clock(Date.now() - t) : "00:00"}</span><strong>${t ? "Stop" : "Start"}</strong></button>
+  <p class="mut">${t ? "Czas biegnie także po zamknięciu aplikacji." : "Stop zapisze czas i otworzy wpis do uzupełnienia."}</p>
+  ${t ? `<button class="btn txt" data-act="cancel">Anuluj pomiar</button>` : `<button class="btn sec" data-act="manual">Dodaj wpis bez stopera</button>`}</section>
+  ${todayPick() ? `<div class="card"><div class="row"><div><span class="mut">Wylosowana na dziś</span><br><strong>${esc(posById(todayPick()).name)}</strong></div><button class="chip" data-act="untake">Usuń</button></div></div>` : ""}
+  ${banner()}<div class="row"><h2>Ostatnie wpisy</h2><span class="mut">w tym miesiącu: ${month}</span></div>
+  ${last.map(e => `<p class="mut" style="margin:14px 0 -4px">${niceDate(e.date)}</p>${entryCard(e)}`).join("") || `<p class="mut">Nic tu jeszcze nie ma.</p>`}`;
+}
+setInterval(() => { const c = $("#clock"); if (c && state.timer) c.textContent = clock(Date.now() - state.timer); }, 500);
+const banner = () => PREVIEW ? `<div class="card"><strong>Wersja próbna</strong><p class="mut">Wpisy zostają w tej przeglądarce i mogą zniknąć. Nie przejdą do wersji zainstalowanej na iPhonie.</p></div>`
+  : standalone ? "" : `<div class="card"><strong>Zainstaluj, zanim dodasz wpisy</strong><p class="mut">W Safari wybierz Udostępnij, a potem „Do ekranu początkowego”. Aplikacja z ikony ma osobną pamięć, więc wpisy dodane tutaj się w niej nie pojawią.</p></div>`;
+
+/* ---------- kalendarz ---------- */
+function entryCard(e) {
+  return `<button class="card" data-act="edit" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place || "Bez miejsca")}</strong>${e.rating ? `<span class="score">★ ${e.rating}/10</span>` : ""}</div>
+  <div class="mut">${[e.dur && dur(e.dur), e.ejac.join(", ")].filter(Boolean).map(esc).join(" · ")}</div>
+  ${e.pos.length ? `<div class="mini">${e.pos.map(posById).map(p => `<div>${picture(p)}<span>${esc(p.name)}</span></div>`).join("")}</div>` : ""}${e.note ? `<p class="mut">${esc(e.note)}</p>` : ""}</button>`;
+}
+function calView() {
+  const { y, m } = ui, today = todayIso(), n = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() + 6) % 7;
+  const count = Object.fromEntries(tally(state.entries.map(e => e.date)));
+  const total = state.entries.filter(e => e.date.startsWith(iso(y, m, 1).slice(0, 7))).length;
+  let cells = ["pn","wt","śr","cz","pt","so","nd"].map(d => `<span>${d}</span>`).join("") + "<div></div>".repeat(lead);
+  for (let d = 1; d <= n; d++) {
+    const k = iso(y, m, d), c = count[k] || 0;
+    cells += `<button data-act="day" data-v="${k}" class="${c ? "has " : ""}${k === today ? "today" : ""}" aria-pressed="${k === ui.day}" aria-label="${niceDate(k)}${c ? ", " + times(c) : ""}" ${k > today ? "disabled" : ""}>${d}${c ? `<i>${HEART}${c > 1 ? c : ""}</i>` : ""}</button>`;
+  }
+  const list = state.entries.filter(e => e.date === ui.day);
+  return `<div class="row"><button class="icon" data-act="month" data-v="-1" aria-label="Poprzedni miesiąc">‹</button>
+  <div style="text-align:center"><h1 style="margin:0;font-size:26px">${MONTHS[m]} ${y}</h1><span class="mut">${total ? times(total) : "brak wpisów"}</span></div>
+  <button class="icon" data-act="month" data-v="1" aria-label="Następny miesiąc">›</button></div>
+  <div class="cal">${cells}</div>${total ? `<p class="mut key">${HEART} Dzień z wpisem, liczba oznacza ile razy</p>` : ""}
+  ${ui.day !== today || iso(y, m, 1).slice(0, 7) !== today.slice(0, 7) ? `<button class="chip" data-act="today">Wróć do dziś</button>` : ""}
+  <h2>${niceDate(ui.day)}</h2>${list.map(entryCard).join("") || `<p class="mut">Nic tu jeszcze nie ma.</p>`}
+  <button class="btn" data-act="new">Dodaj wpis</button>`;
+}
+
+/* ---------- statystyki ---------- */
+function bars(rows, label = times) {
+  if (!rows.length) return `<p class="mut">Brak danych w tym okresie.</p>`;
+  const max = Math.max(...rows.map(r => r[1]));
+  return `<div class="card"><ul class="bars">${rows.map(([n, v, extra]) => `<li><div class="row"><span>${esc(n)}</span><span>${extra || label(v)}</span></div><u style="width:${v / max * 100}%"></u></li>`).join("")}</ul></div>`;
+}
+function statsView() {
+  const { span, sy, sm } = ui, prefix = span === "month" ? iso(sy, sm, 1).slice(0, 7) : span === "year" ? sy + "-" : "";
+  const es = state.entries.filter(e => e.date.startsWith(prefix));
+  const ds = es.filter(e => e.dur).map(e => e.dur), rs = es.filter(e => e.rating).map(e => e.rating);
+  const used = es.flatMap(e => e.pos), name = ([id, n]) => [posById(id).name, n];
+  const rated = tally(used).map(([id]) => { const r = es.filter(e => e.rating && e.pos.includes(id)).map(e => e.rating); return [posById(id).name, avg(r), r.length]; })
+    .filter(r => r[2]).sort((a, b) => b[1] - a[1] || b[2] - a[2]).slice(0, 5).map(r => [r[0], r[1], `★ ${dec(r[1])} · ${times(r[2])}`]);
+  let cols, on;
+  if (span === "all") {
+    const ys = state.entries.map(e => +e.date.slice(0, 4)), last = Math.max(now.getFullYear(), ...ys), first = Math.max(Math.min(last, ...ys), last - 11);
+    cols = Array.from({ length: last - first + 1 }, (_, i) => [first + i, state.entries.filter(e => +e.date.slice(0, 4) === first + i).length]); on = () => true;
+  } else {
+    cols = MONTHS.map((_, i) => [i + 1, state.entries.filter(e => e.date.startsWith(iso(sy, i, 1).slice(0, 7))).length]); on = i => span === "year" || i === sm;
+  }
+  const max = Math.max(1, ...cols.map(c => c[1])), t = todayIso();
+  const atEnd = span === "month" ? prefix >= t.slice(0, 7) : sy >= +t.slice(0, 4);
+  return `<h1>Statystyki</h1><div class="seg">${[["month","Miesiąc"],["year","Rok"],["all","Wszystko"]].map(([v, n]) => `<button data-act="span" data-v="${v}" aria-pressed="${v === span}">${n}</button>`).join("")}</div>
+  ${span === "all" ? "" : `<div class="row" style="margin-bottom:12px"><button class="icon" data-act="period" data-v="-1" aria-label="Poprzedni okres">‹</button><strong>${span === "month" ? MONTHS[sm] + " " : ""}${sy}</strong><button class="icon" data-act="period" data-v="1" aria-label="Następny okres" ${atEnd ? "disabled" : ""}>›</button></div>`}
+  <div class="kpi"><div class="card hero"><strong>${es.length}</strong><span class="mut">${es.length === 1 ? "raz" : "razy"} w tym okresie</span></div>
+  <div class="card"><strong>${ds.length ? dur(ds.reduce((a, b) => a + b, 0)) : "–"}</strong><span class="mut">łączny czas</span></div>
+  <div class="card"><strong>${ds.length ? dur(avg(ds)) : "–"}</strong><span class="mut">średni czas</span></div>
+  <div class="card"><strong>${rs.length ? dec(avg(rs)) : "–"}</strong><span class="mut">średnia ocena na 10</span></div>
+  <div class="card"><strong>${ds.length ? dur(Math.max(...ds)) : "–"}</strong><span class="mut">najdłużej</span></div></div>
+  <h2>${span === "all" ? "Rok po roku" : `Miesiące ${sy}`}</h2><div class="card cols">${cols.map(([l, v], i) => `<div class="${on(i) ? "on" : ""}">${v || ""}<u style="height:${v / max * 110}px"></u><small>${l}</small></div>`).join("")}</div>
+  <h2>Najczęstsze pozycje</h2>${bars(tally(used).slice(0, 10).map(name))}
+  <h2>Najwyżej oceniane pozycje</h2>${bars(rated)}
+  <h2>Ulubione (oznaczone sercem)</h2>${state.favs.length ? `<div class="chips">${state.favs.map(id => `<button class="chip" data-act="detail" data-v="${esc(id)}">♥ ${esc(posById(id).name)} · ${times(used.filter(u => u === id).length)}</button>`).join("")}</div>` : `<p class="mut">Oznacz pozycję sercem w zakładce Pozycje.</p>`}
+  <h2>Kategorie pozycji</h2>${bars(tally(used.map(id => catName(posById(id).cat))))}
+  <h2>Miejsce ejakulacji</h2>${bars(tally(es.flatMap(e => e.ejac)))}
+  <h2>Gdzie</h2>${bars(tally(es.map(e => e.place).filter(Boolean)))}`;
+}
+
+/* ---------- losowanie ---------- */
+let game = null, spinTimer, favOnly = false;
+const pool = () => favOnly ? allPos().filter(p => state.favs.includes(p.id)) : allPos();
+const todayPick = () => state.pick?.date === todayIso() && allPos().some(p => p.id === state.pick.id) ? state.pick.id : "";
+const gameCard = p => `<div class="big">${picture(p)}</div><h2>${esc(p.name)}</h2>`;
+function gameView() {
+  const p = game && posById(game.id), n = pool().length, favs = allPos().filter(x => state.favs.includes(x.id)).length, chosen = p && !game.spin && todayPick() === p.id;
+  return `<h1>Losuj pozycję</h1><div class="seg">${[["", "Wszystkie", allPos().length], ["1", "♥ Ulubione", favs]].map(([v, t, k]) => `<button data-act="pool" data-v="${v}" aria-pressed="${!!v === favOnly}" ${game?.spin ? "disabled" : ""}>${t} (${k})</button>`).join("")}</div>
+  ${n ? "" : `<p class="mut">Nie masz jeszcze ulubionych. W zakładce Pozycje dotknij pozycji i wybierz „Dodaj do ulubionych”.</p>`}
+  <div id="reel" class="card reel ${game && !game.spin ? "won" : ""}" aria-live="${game?.spin ? "off" : "polite"}">${p ? gameCard(p) + (game.spin ? "" : `<p>${esc(p.desc)}</p>`) : `<div class="big"><div class="ph" style="--h:345" aria-hidden="true">?</div></div><h2>Dotknij „Losuj”</h2>`}</div>
+  <div class="stack">${chosen ? `<p class="score" style="text-align:center;margin:0">Dziś gracie tę pozycję</p><button class="btn" data-act="tab" data-v="home">Przejdź do stopera</button>` : p && !game.spin ? `<button class="btn" data-act="take">Dziś ta pozycja</button>` : ""}
+  <button class="btn ${p && !game.spin ? "sec" : ""}" data-act="spin" ${game?.spin || !n ? "disabled" : ""}>${game?.spin ? "Losowanie…" : p ? "Losuj jeszcze raz" : "Losuj"}</button></div>`;
+}
+function spin() {
+  if (game?.spin) return;
+  const all = pool(); if (!all.length) return;
+  const rnd = not => { const l = all.length > 1 ? all.filter(p => p.id !== not) : all; return l[Math.floor(Math.random() * l.length)].id; };
+  const result = rnd(game?.id); let left = matchMedia("(prefers-reduced-motion: reduce)").matches || all.length === 1 ? 0 : 14;
+  const step = () => {
+    if (left-- <= 0) { game = { id: result }; if (ui.tab === "game") render(); return; }
+    game = { id: rnd(game?.id), spin: true };
+    if (ui.tab === "game") { if (left === 13) render(); else $("#reel").innerHTML = gameCard(posById(game.id)); }
+    spinTimer = setTimeout(step, 60 + (14 - left) * 14);
+  };
+  clearTimeout(spinTimer); step();
+}
+
+/* ---------- pozycje ---------- */
+// Dopóki pozycja nie ma obrazka, kafelek pokazuje neutralną planszę z inicjałem.
+const label = p => (p.num ? p.num + ". " : "") + p.name;
+const picture = p => images[p.id] ? `<img src="${esc(images[p.id])}" alt="" loading="lazy">` : `<div class="ph" style="--h:${Math.max(0, CATEGORIES.findIndex(c => c[0] === p.cat)) * 31 + 340}" aria-hidden="true">${esc([...p.name][0])}</div>`;
+const posFilters = () => `<input id="q" type="search" placeholder="Szukaj po nazwie lub numerze" aria-label="Szukaj pozycji" value="${esc(ui.q)}">`;
+// Kategorie są zwinięte; wyszukiwanie pokazuje trafienia we wszystkich.
+function posGrid(picked, action = "detail") {
+  const plain = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l"), q = plain(ui.q.trim());
+  const used = Object.fromEntries(tally(state.entries.flatMap(e => e.pos)));
+  const list = allPos().filter(p => /^\d+$/.test(q) && p.num === q || plain(p.name + " " + p.desc).includes(q));
+  const tile = p => `<button class="pos" data-act="${action}" data-v="${esc(p.id)}" ${picked ? `aria-pressed="${picked.includes(p.id)}"` : ""}>${picture(p)}<span><b>${state.favs.includes(p.id) ? "♥ " : ""}${esc(label(p))}</b>${picked?.includes(p.id) ? "<em>Wybrana</em>" : used[p.id] ? `<em>${times(used[p.id])}</em>` : ""}</span></button>`;
+  return [...(q ? [] : [["fav","♥ Ulubione"]]), ...CATEGORIES, ["wlasne","Własne"]].map(([c, n]) => {
+    const ps = list.filter(p => c === "fav" ? state.favs.includes(p.id) : p.cat === c); if (!ps.length) return "";
+    const open = q || ui.open.includes(c), chosen = picked ? ps.filter(p => picked.includes(p.id)).length : 0;
+    return `<section class="group"><button class="fold" data-act="fold" data-v="${c}" aria-expanded="${!!open}"><b>${n}</b><span>${chosen ? `<em>wybrane: ${chosen}</em> · ` : ""}${ps.length}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${open ? `<div class="plist">${ps.map(tile).join("")}</div>` : ""}</section>`;
+  }).join("") || `<p class="mut">Nic nie znaleziono.</p>`;
+}
+const drawGrid = () => { const s = sheets.at(-1); (s ? s.el : $("#view")).querySelector("#grid").innerHTML = posGrid(s?.picker && draft.pos, s?.bulk ? "assign" : "detail"); };
+const posView = () => `<h1>Pozycje</h1><p class="mut">${allPos().length} pozycji. Dotknij kategorii, aby ją rozwinąć lub zwinąć.</p>${posFilters()}<div id="grid">${posGrid()}</div><div class="stack"><button class="btn sec" data-act="addpos">Dodaj własną pozycję</button><label class="btn sec">Dodaj wiele obrazków<input id="bulk" type="file" accept="image/*" multiple hidden></label>${state.hidden.length ? `<button class="btn txt" data-act="trash">Usunięte pozycje (${state.hidden.length})</button>` : ""}</div>`;
+
+/* ---------- dane ---------- */
+const setView = () => `<h1>Dane</h1><div class="card"><strong>Wszystko jest tylko w tym telefonie</strong><p class="mut">Aplikacja niczego nie wysyła do internetu. Usunięcie jej ikony kasuje też wpisy, dlatego co jakiś czas zapisz kopię.</p><p>Wpisy: ${state.entries.length}<br>Obrazki: ${Object.keys(images).length}</p></div>
+<p class="mut">Plik kopii nie jest zaszyfrowany. Trzymaj go w bezpiecznym miejscu.</p>
+<div class="stack">${PREVIEW ? `<p class="mut">Zapis kopii do pliku działa w wersji zainstalowanej, nie w podglądzie.</p>` : `<button class="btn" data-act="export">Zapisz kopię</button>`}<label class="btn sec">Wczytaj kopię<input id="import" type="file" accept=".json,application/json" hidden></label><button class="btn txt" data-act="wipe">Usuń wszystkie dane</button></div>`;
+
+function render() {
+  $("#view").innerHTML = { home: homeView, cal: calView, stats: statsView, game: gameView, pos: posView, set: setView }[ui.tab]();
+  document.querySelectorAll("#tabs button").forEach(b => b.dataset.v === ui.tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+}
+
+/* ---------- arkusze ---------- */
+let sheets = [];
+function openSheet(s) { sheets.push(s); const el = document.createElement("section"); el.className = "sheet"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); $("#sheets").append(el); s.el = el; draw(s); document.body.style.overflow = "hidden"; }
+function draw(s = sheets.at(-1)) { const y = s.el.scrollTop, x = s.el.querySelector(".scroll")?.scrollLeft; s.el.innerHTML = s.html(); s.el.scrollTop = y; if (x) s.el.querySelector(".scroll").scrollLeft = x; }
+function closeSheet() { sheets.pop()?.el.remove(); if (sheets.length) draw(); else { document.body.style.overflow = ""; render(); } }
+const head = (title, right = "", left = "Anuluj") => `<header><button data-act="close">${left}</button><strong>${esc(title)}</strong>${right || "<span></span>"}</header>`;
+
+let settle;
+function ask(text, yes) {
+  $("#ask").innerHTML = `<div class="card" role="alertdialog" aria-modal="true"><p>${esc(text)}</p><div class="stack"><button class="btn" data-act="yes">${esc(yes)}</button><button class="btn sec" data-act="no">Wróć</button></div></div>`;
+  $("#ask").hidden = false; $("#ask .sec").focus(); return new Promise(ok => { settle = ok; });
+}
+function answer(v) { $("#ask").hidden = true; settle?.(v); settle = null; }
+
+let draft, original;
+const chipSet = (key, list, sel) => `<div class="chips">${list.map(v => `<button class="chip" data-act="${key}" data-v="${esc(v)}" aria-pressed="${sel.includes(v)}">${esc(v)}</button>`).join("")}<button class="chip" data-act="add-${key}">+ Własne</button></div>`;
+const union = (a, b) => [...new Set([...a, ...b])];
+const formHtml = () => `${head(draft.id ? "Wpis" : "Nowy wpis", `<button data-act="save">Zapisz</button>`)}<div>
+<h2>Dzień</h2><div class="chips" style="margin-bottom:10px">${[["Dziś", 0], ["Wczoraj", 1], ["Przedwczoraj", 2]].map(([n, k]) => `<button class="chip" data-act="date" data-v="${ago(k)}" aria-pressed="${draft.date === ago(k)}">${n}</button>`).join("")}</div><input id="f-date" type="date" aria-label="Dzień" max="${todayIso()}" value="${draft.date}">
+<h2>Czas trwania <span id="dur-now" class="score">${draft.dur ? dur(draft.dur) : ""}</span></h2><div class="chips" style="margin-bottom:10px">${DURATIONS.map(d => `<button class="chip" data-act="dur" data-v="${d}" aria-pressed="${draft.dur === d}">${d} min</button>`).join("")}</div><input id="f-dur" type="number" inputmode="numeric" min="1" max="1440" placeholder="Inny czas w minutach" aria-label="Czas w minutach" value="${draft.dur || ""}">
+<h2>Gdzie</h2>${chipSet("place", union(union(PLACES, state.places), draft.place ? [draft.place] : []), [draft.place])}
+<h2>Pozycje</h2>${draft.pos.length ? `<div class="plist" style="margin-bottom:10px">${draft.pos.map(id => { const p = posById(id); return `<div class="pos"><button data-act="detail" data-v="${esc(id)}">${picture(p)}<span><b>${esc(p.name)}</b></span></button><button class="x" data-act="unpick" data-v="${esc(id)}" aria-label="Usuń: ${esc(p.name)}">×</button></div>`; }).join("")}</div>` : ""}<button class="btn sec" data-act="picker">${draft.pos.length ? "Dodaj kolejne pozycje" : "Wybierz pozycje"}</button>
+<h2>Miejsce ejakulacji</h2>${chipSet("ejac", union(union(EJAC, state.ejac), draft.ejac), draft.ejac)}
+<h2>Ocena <span class="score">${draft.rating ? draft.rating + "/10" : ""}</span></h2><div class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-act="rate" data-v="${i + 1}" class="${i < draft.rating ? "on" : ""}" aria-label="${i + 1} na 10">${STAR}</button>`).join("")}</div>
+<h2>Notatka</h2><textarea id="f-note" aria-label="Notatka" placeholder="Opcjonalnie">${esc(draft.note)}</textarea>
+<div class="stack"><button class="btn" data-act="save">Zapisz</button>${draft.id ? `<button class="btn txt" data-act="del">Usuń wpis</button>` : ""}</div></div>`;
+const blank = (date, min = null) => ({ id: "", date, place: "", pos: date === todayIso() && todayPick() ? [todayPick()] : [], ejac: [], dur: min, rating: 0, note: "" });
+// fresh = false: szkic po stoperze lub przywrócony, zamknięcie zawsze pyta o potwierdzenie
+function openForm(e, fresh = true) { draft = structuredClone(e); original = fresh ? JSON.stringify(draft) : ""; openSheet({ form: true, html: formHtml }); }
+const pickHtml = () => `${head("Pozycje", `<span class="mut">${draft.pos.length} wybrane</span>`, "Gotowe")}<div>${posFilters()}<div id="grid">${posGrid(draft.pos)}</div></div>`;
+const picking = () => sheets.some(s => s.picker);
+function detailHtml(id) {
+  const p = posById(id), es = state.entries.filter(e => e.pos.includes(id)), r = avg(es.filter(e => e.rating).map(e => e.rating)), fav = state.favs.includes(id);
+  return `${head("Pozycja", "", "Zamknij")}<div><h1>${esc(label(p))}</h1><p class="mut">${esc(catName(p.cat))}</p><div class="big">${picture(p)}</div><p>${esc(p.desc)}</p>
+  <p><strong>${es.length ? times(es.length) : "Jeszcze nie próbowana"}</strong>${r ? ` · średnia ocena ${dec(r)}` : ""}</p>
+  <div class="stack">${picking() ? `<button class="btn" data-act="pick" data-v="${esc(id)}">${draft.pos.includes(id) ? "Usuń z wpisu" : "Wybierz tę pozycję"}</button>` : ""}<button class="btn ${picking() ? "sec" : ""}" data-act="fav" data-v="${esc(id)}">${fav ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych"}</button><label class="btn sec">${images[id] ? "Zmień obrazek" : "Dodaj obrazek"}<input type="file" accept="image/*" data-img="${esc(id)}" hidden></label>
+  <button class="btn sec" data-act="editpos" data-v="${esc(id)}">Edytuj nazwę, numer i opis</button>
+  ${images[id] ? `<button class="btn txt" data-act="delimg" data-v="${esc(id)}">Usuń obrazek</button>` : ""}${state.hidden.includes(id) ? `<button class="btn" data-act="restore" data-v="${esc(id)}">Przywróć pozycję</button>` : `<button class="btn txt" data-act="delpos" data-v="${esc(id)}">Usuń pozycję</button>`}</div></div>`;
+}
+let posForm;
+function openPosForm(id, img) {
+  posForm = { id, img }; const p = id ? posById(id) : { name: "", desc: "", cat: "wlasne" };
+  openSheet({ html: () => `${head(id ? "Edycja pozycji" : "Nowa pozycja")}<div>${img ? `<img class="shot" src="${img}" alt="Dodawany obrazek">` : ""}<h2>Nazwa</h2><input id="p-name" maxlength="80" aria-label="Nazwa" value="${esc(p.name)}"><h2>Numer</h2><input id="p-num" inputmode="numeric" maxlength="4" placeholder="Opcjonalnie, np. z książki" aria-label="Numer" value="${esc(p.num || "")}"><h2>Kategoria</h2><select id="p-cat" aria-label="Kategoria">${[["wlasne", "Własne"], ...CATEGORIES].map(([c, n]) => `<option value="${c}" ${c === p.cat ? "selected" : ""}>${n}</option>`).join("")}</select><h2>Opis</h2><textarea id="p-desc" maxlength="600" aria-label="Opis">${esc(p.desc)}</textarea><div class="stack"><button class="btn" data-act="savepos">Zapisz</button>${id && Object.hasOwn(state.edits, id) ? `<button class="btn txt" data-act="resetpos">Przywróć oryginalne</button>` : ""}</div></div>` });
+}
+// Wiele obrazków: po kolei, każdy zapisywany od razu po wskazaniu pozycji.
+let queue = [], done = 0;
+const bulkHtml = () => `${head(`Obrazek ${done + 1} z ${done + queue.length}`, `<button data-act="skip">Pomiń</button>`, "Zakończ")}<div><img class="shot" src="${queue[0]}" alt="Obrazek do przypisania"><p>Do której pozycji należy ten obrazek?</p>${posFilters()}<div class="stack"><button class="btn sec" data-act="newfrom">Utwórz z nim nową pozycję</button></div><div id="grid">${posGrid(null, "assign")}</div></div>`;
+function nextImage() { queue.shift(); done++; ui.q = ""; if (queue.length) { draw(); sheets.at(-1).el.scrollTop = 0; } else { closeSheet(); toast("To już wszystkie obrazki"); } }
+async function saveImage(id, data) { try { await write((kv, im) => im.put(data, id)); images[id] = data; return true; } catch { toast("Nie udało się zapisać obrazka."); return false; } }
+async function toJpeg(f) {
+  const url = URL.createObjectURL(f);
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const k = Math.min(1, 900 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", .82);
+  } finally { URL.revokeObjectURL(url); }
+}
+const inputSheet = (title, action) => openSheet({ html: () => `${head(title)}<div><h2>Nazwa</h2><input id="n-name" maxlength="60" aria-label="Nazwa"><div class="stack"><button class="btn" data-act="${action}">Dodaj</button></div></div>` });
+
+/* ---------- obsługa ---------- */
+const toggle = (a, v) => a.includes(v) ? a.filter(x => x !== v) : [...a, v];
+function shift(yk, mk, by) { const d = new Date(ui[yk], ui[mk] + by, 1); ui[yk] = d.getFullYear(); ui[mk] = d.getMonth(); }
+async function addOption(key, field) {
+  const v = $("#n-name").value.trim(); if (!v) return toast("Wpisz nazwę.");
+  if (!(key === "places" ? PLACES : EJAC).includes(v) && !await commit(s => { if (!s[key].includes(v)) s[key].push(v); })) return;
+  if (field === "place") draft.place = v; else if (!draft.ejac.includes(v)) draft.ejac.push(v);
+  closeSheet();
+}
+let saving = false;
+const acts = {
+  tab: v => { ui.tab = v; ui.q = ""; ui.open = []; render(); scrollTo(0, 0); },
+  month: v => { shift("y", "m", +v); render(); },
+  span: v => { ui.span = v; render(); },
+  period: v => { shift("sy", "sm", ui.span === "year" ? 12 * v : +v); if (iso(ui.sy, ui.sm, 1) > todayIso()) { const d = new Date(); ui.sy = d.getFullYear(); ui.sm = d.getMonth(); } render(); },
+  today: () => { const d = new Date(); ui.y = d.getFullYear(); ui.m = d.getMonth(); ui.day = todayIso(); render(); },
+  day: v => { ui.day = v; render(); },
+  start: async () => { if (!state.timer && await commit(s => { s.timer = Date.now(); })) render(); },
+  stop: async () => {
+    const t = state.timer; if (!t) return;
+    const d = new Date(t), e = { ...blank(iso(d.getFullYear(), d.getMonth(), d.getDate()), Math.min(1440, Math.max(1, Math.round((Date.now() - t) / 60000)))), id: uid() };
+    if (await commit(s => { delete s.timer; delete s.pick; s.entries.push(e); }, kv => kv.put(e, "draft"))) { ui.day = e.date; render(); openForm(e); toast(`Zapisano czas: ${dur(e.dur)}`); }
+  },
+  cancel: async () => { if (await ask("Anulować pomiar? Czas nie zostanie zapisany.", "Anuluj pomiar") && await commit(s => { delete s.timer; })) render(); },
+  manual: () => openForm(blank(todayIso())),
+  date: v => { draft.date = v; draw(); },
+  yes: () => answer(true), no: () => answer(false),
+  new: () => openForm(blank(ui.day)),
+  edit: v => openForm(state.entries.find(e => e.id === v)),
+  close: async () => { if (sheets.at(-1).form) { if (JSON.stringify(draft) !== original && !await ask("Odrzucić niezapisane zmiany?", "Odrzuć")) return; dropDraft(); } if (sheets.at(-1).bulk) { if (!await ask(`Nieprzypisane obrazki: ${queue.length}. Zakończyć? Przypisane już są zapisane.`, "Zakończ")) return; queue = []; } closeSheet(); },
+  place: v => { draft.place = draft.place === v ? "" : v; draw(); },
+  ejac: v => { draft.ejac = v === "Bez ejakulacji" ? toggle(draft.ejac.filter(x => x === v), v) : toggle(draft.ejac.filter(x => x !== "Bez ejakulacji"), v); draw(); },
+  dur: v => { draft.dur = draft.dur === +v ? null : +v; draw(); },
+  rate: v => { draft.rating = draft.rating === +v ? 0 : +v; draw(); },
+  unpick: v => { draft.pos = toggle(draft.pos, v); draw(); },
+  pick: v => { draft.pos = toggle(draft.pos, v); keepDraft(); closeSheet(); },
+  picker: () => { ui.q = ""; ui.open = []; openSheet({ picker: true, html: pickHtml }); },
+  fold: v => { if (ui.q.trim()) return; ui.open = toggle(ui.open, v); drawGrid(); (sheets.at(-1)?.el || document).querySelector(`[data-act="fold"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
+  "add-place": () => inputSheet("Nowe miejsce", "do-place"), "do-place": () => addOption("places", "place"),
+  "add-ejac": () => inputSheet("Nowe miejsce ejakulacji", "do-ejac"), "do-ejac": () => addOption("ejac", "ejac"),
+  save: async () => {
+    if (saving) return;
+    if (!/^\d{4}-\d\d-\d\d$/.test(draft.date) || draft.date > todayIso()) return toast("Wybierz dzień, najpóźniej dzisiejszy.");
+    if (draft.dur !== null && !(Number.isInteger(draft.dur) && draft.dur >= 1 && draft.dur <= 1440)) return toast("Podaj czas od 1 do 1440 minut.");
+    saving = true;
+    const e = { ...draft, id: draft.id || uid(), note: draft.note.trim() };
+    const ok = await commit(s => { const i = s.entries.findIndex(x => x.id === e.id); i < 0 ? s.entries.push(e) : s.entries[i] = e; if (s.pick && e.pos.includes(s.pick.id)) delete s.pick; }, kv => kv.delete("draft"));
+    saving = false; if (!ok) return;
+    ui.day = e.date; ui.y = +e.date.slice(0, 4); ui.m = +e.date.slice(5, 7) - 1; closeSheet(); toast("Zapisano");
+  },
+  del: async () => { if (await ask("Usunąć ten wpis?", "Usuń wpis") && await commit(s => { s.entries = s.entries.filter(e => e.id !== draft.id); }, kv => kv.delete("draft"))) { closeSheet(); toast("Usunięto"); } },
+  detail: v => openSheet({ html: () => detailHtml(v) }),
+  fav: async v => { if (await commit(s => { s.favs = toggle(s.favs, v); })) draw(); },
+  delimg: async v => { if (!await ask("Usunąć obrazek?", "Usuń obrazek")) return; try { await write((k, im) => im.delete(v)); delete images[v]; draw(); } catch { toast("Nie udało się usunąć obrazka."); } },
+  delpos: async v => {
+    const used = state.entries.some(e => e.pos.includes(v));
+    if (!await ask(`Usunąć pozycję „${posById(v).name}”? ${used ? "Zostanie w dotychczasowych wpisach i statystykach. " : ""}Możesz ją później przywrócić na dole zakładki Pozycje.`, "Usuń pozycję")) return;
+    if (!await commit(s => { s.hidden.push(v); s.favs = s.favs.filter(x => x !== v); if (s.pick?.id === v) delete s.pick; })) return;
+    if (picking()) { draft.pos = draft.pos.filter(x => x !== v); keepDraft(); }
+    if (game?.id === v) game = null;
+    closeSheet(); toast("Usunięto pozycję");
+  },
+  trash: () => openSheet({ html: () => `${head("Usunięte pozycje", "", "Zamknij")}<div>${state.hidden.length ? state.hidden.map(id => `<div class="card row"><strong>${esc(label(posById(id)))}</strong><button class="chip" data-act="restore" data-v="${esc(id)}">Przywróć</button></div>`).join("") : `<p class="mut">Nie ma usuniętych pozycji.</p>`}</div>` }),
+  restore: async v => { if (await commit(s => { s.hidden = s.hidden.filter(x => x !== v); })) { draw(); toast("Przywrócono pozycję"); } },
+  addpos: () => openPosForm(""),
+  editpos: v => openPosForm(v),
+  savepos: async () => {
+    if (saving) return;
+    const p = { name: $("#p-name").value.trim(), desc: $("#p-desc").value.trim(), cat: $("#p-cat").value, num: $("#p-num").value.trim() }, { id, img } = posForm; if (!p.name) return toast("Wpisz nazwę."); if (!/^\d*$/.test(p.num)) return toast("Numer może zawierać tylko cyfry.");
+    saving = true;
+    try {
+      const nid = id || "w-" + uid();
+      if (!await commit(s => { if (!id) s.custom.push({ id: nid, ...p }); else if (isCustom(id)) Object.assign(s.custom.find(x => x.id === id), p); else s.edits[id] = p; })) return;
+      const ok = !img || await saveImage(nid, img);
+      closeSheet(); if (img && ok) nextImage(); if (ok) toast("Zapisano pozycję");
+    } finally { saving = false; }
+  },
+  resetpos: async () => { if (await commit(s => { delete s.edits[posForm.id]; })) { closeSheet(); toast("Przywrócono oryginał"); } },
+  skip: () => nextImage(),
+  newfrom: () => openPosForm("", queue[0]),
+  assign: async v => {
+    if (saving || images[v] && !await ask(`„${posById(v).name}” ma już obrazek. Zastąpić go?`, "Zastąp")) return;
+    saving = true; const ok = await saveImage(v, queue[0]); saving = false;
+    if (ok) { toast(`Dodano: ${posById(v).name}`); nextImage(); }
+  },
+  pool: v => { favOnly = !!v; game = null; render(); },
+  spin, take: async () => { if (await commit(s => { s.pick = { date: todayIso(), id: game.id }; })) render(); },
+  untake: async () => { if (await commit(s => { delete s.pick; })) render(); },
+  export: async () => {
+    const file = new File([JSON.stringify({ app: "intymnik", v: 1, state, images })], `kopia-${todayIso()}.json`, { type: "application/json" });
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; } }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  },
+  wipe: async () => { if (!await ask("Usunąć wszystkie wpisy, ustawienia i obrazki? Tego nie da się cofnąć.", "Usuń wszystko")) return; try { await write((k, im) => { k.clear(); im.clear(); }); state = { entries: [], favs: [], custom: [], places: [], ejac: [], edits: {}, hidden: [] }; images = {}; game = null; render(); toast("Usunięto dane"); } catch { toast("Nie udało się usunąć danych."); } }
+};
+document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; acts[b.dataset.act](b.dataset.v); if (["place","ejac","dur","rate","unpick","date","do-place","do-ejac"].includes(b.dataset.act)) keepDraft(); });
+document.addEventListener("input", e => {
+  const { id, value } = e.target;
+  if (id === "q") { ui.q = value; drawGrid(); }
+  if (id === "f-date") draft.date = value;
+  if (id === "f-note") { draft.note = value; keepDraft(); }
+  if (id === "f-dur") { draft.dur = value === "" ? null : +value; $("#dur-now").textContent = draft.dur > 0 ? dur(draft.dur) : ""; e.target.closest(".sheet").querySelectorAll('[data-act="dur"]').forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === draft.dur)); }
+});
+document.addEventListener("change", async e => {
+  if (/^f-/.test(e.target.id)) { keepDraft(); if (e.target.id === "f-date") draw(); return; }
+  const f = e.target.files?.[0]; if (!f) return;
+  if (e.target.dataset.img) {
+    try { if (await saveImage(e.target.dataset.img, await toJpeg(f))) { draw(); toast("Dodano obrazek"); } } catch { toast("Nie udało się dodać tego obrazka."); }
+  }
+  if (e.target.id === "bulk") {
+    const files = [...e.target.files]; e.target.value = ""; let bad = 0; queue = []; done = 0; toast("Wczytuję obrazki…");
+    for (const x of files) try { queue.push(await toJpeg(x)); } catch { bad++; }
+    if (bad) toast(`Nie udało się wczytać: ${bad}`);
+    if (queue.length) { ui.q = ""; ui.open = []; openSheet({ bulk: true, html: bulkHtml }); }
+  }
+  if (e.target.id === "import") {
+    e.target.value = "";
+    let next, pics;
+    try { ({ next, pics } = readBackup(JSON.parse(await f.text()))); } catch { return toast("To nie jest prawidłowa kopia."); }
+    if (!await ask(`Kopia zawiera wpisy: ${next.entries.length}. Zastąpić nią obecne dane?`, "Zastąp")) return;
+    try { await write((kv, im) => { kv.put(next, "state"); im.clear(); Object.entries(pics).forEach(([k, v]) => im.put(v, k)); }); state = next; images = pics; render(); toast("Wczytano kopię"); }
+    catch { toast("Nie udało się wczytać kopii."); }
+  }
+});
+function readBackup(b) {
+  if (b.app !== "intymnik") throw 0;
+  const strs = a => (Array.isArray(a) ? a : []).filter(x => typeof x === "string"), s = b.state;
+  const entries = s.entries.map(e => {
+    if (!/^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(e.date)) throw 0;
+    return { id: String(e.id || uid()), date: e.date, place: String(e.place || ""), pos: strs(e.pos), ejac: strs(e.ejac), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || "") };
+  });
+  const custom = (s.custom || []).map(p => ({ id: String(p.id), name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }));
+  const edits = Object.fromEntries(Object.entries(s.edits || {}).filter(([k, p]) => p?.name && BASE_POSITIONS.some(b => b.id === k)).map(([k, p]) => [k, { name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }]));
+  const pics = Object.fromEntries(Object.entries(b.images || {}).filter(([, v]) => /^data:image\/jpeg;base64,/.test(v)));
+  return { next: { entries, favs: strs(s.favs), custom, places: strs(s.places), ejac: strs(s.ejac), edits, hidden: strs(s.hidden) }, pics };
+}
+load().catch(e => { if (!PREVIEW) throw e; db = null; }).then(() => { render(); if (savedDraft) openForm(savedDraft, false); navigator.storage?.persist?.().catch(() => {}); })
+  .catch(() => { $("#view").innerHTML = "<h1>Brak dostępu do pamięci</h1><p>Wyłącz tryb prywatny w Safari i otwórz aplikację ponownie.</p>"; });
+if (!PREVIEW && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
