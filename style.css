@@ -84,3 +84,8 @@ textarea{min-height:90px;display:block}
 .reel{text-align:center;border:3px solid transparent}.reel.won{border-color:var(--acc)}.reel .big{margin:0}.reel .big img{aspect-ratio:4/3;object-fit:contain}.reel .big .ph{aspect-ratio:4/3}.reel h2{font-size:24px;margin:14px 0 4px;min-height:60px;display:grid;place-items:center}
 .btn:disabled{opacity:.6}
 .seg button:disabled{opacity:.6}
+#lock,#cover{position:fixed;inset:0;z-index:30;background:var(--bg)}#lock{display:grid;align-content:center;justify-items:center;padding:20px;overflow-y:auto}#cover{z-index:31}#lock[hidden],#cover[hidden]{display:none}
+#lock h1{margin:0}#pin-msg{min-height:24px;color:var(--acc);text-align:center}
+.dots{display:flex;gap:18px;margin:14px 0 30px}.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--acc)}.dots .on{background:var(--acc)}
+.keys{display:grid;grid-template-columns:repeat(3,76px);gap:16px 24px}.keys button{height:76px;border-radius:50%;background:var(--soft);font-size:30px}.keys button:active{background:var(--acc);color:var(--on)}.keys .small{background:none;font-size:14px;color:var(--mut)}
+.locked #ask{z-index:40}#toast{z-index:41}

@@ -38,6 +38,7 @@ async function load() {
     const t = db.transaction(["kv", "img"]);
     t.objectStore("kv").get("state").onsuccess = e => { if (e.target.result) state = { ...state, ...e.target.result }; };
     t.objectStore("kv").get("draft").onsuccess = e => { savedDraft = e.target.result || null; };
+    t.objectStore("kv").get("lock").onsuccess = e => { lock = e.target.result || null; };
     t.objectStore("img").openCursor().onsuccess = e => { const c = e.target.result; if (c) { images[c.key] = c.value; c.continue(); } };
     t.oncomplete = ok; t.onerror = () => no(t.error);
   });
@@ -51,6 +52,66 @@ async function commit(change, extra) {
 // Szkic wpisu przetrwa zamknięcie aplikacji w trakcie wypełniania.
 const keepDraft = () => write(kv => kv.put(draft, "draft")).catch(() => {});
 const dropDraft = () => write(kv => kv.delete("draft")).catch(() => {});
+
+/* ---------- blokada PIN ---------- */
+// PIN chroni dostęp do ekranu aplikacji. Zapisany jest tylko jego skrót; dane w bazie nie są szyfrowane.
+const PIN_LEN = 4, GRACE = 30000;
+let lock = null, locked = false, typed = "", pinDone = null, pinRun = 0, hiddenAt = 0;
+const hashPin = async (pin, salt) => {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return [...new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: Uint8Array.from(salt), iterations: 200000 }, key, 256))].join();
+};
+const saveLock = next => write(kv => next ? kv.put(next, "lock") : kv.delete("lock")).then(() => { lock = next; });
+function showPad(title, msg = "") {
+  const key = (v, t = v, l = v) => `<button data-act="key" data-v="${v}" aria-label="${l}">${t}</button>`;
+  $("#lock").innerHTML = `<h1>${esc(title)}</h1><p id="pin-msg" role="status">${esc(msg)}</p><div class="dots" id="dots"></div><div class="keys">${[1,2,3,4,5,6,7,8,9].map(n => key(n)).join("")}${locked ? `<button class="small" data-act="forgot">Nie pamiętam</button>` : `<button class="small" data-act="pincancel">Anuluj</button>`}${key(0)}${key("del", "⌫", "Usuń cyfrę")}</div>`;
+  $("#lock").hidden = false; typed = ""; drawDots();
+  ["#view", "#tabs", "#sheets"].forEach(x => { $(x).inert = true; });
+}
+const hidePad = () => { $("#lock").hidden = true; $("#lock").innerHTML = ""; ["#view", "#tabs", "#sheets"].forEach(x => { $(x).inert = false; }); };
+const drawDots = () => { $("#dots").innerHTML = Array.from({ length: PIN_LEN }, (_, i) => `<i class="${i < typed.length ? "on" : ""}"></i>`).join(""); };
+const readPin = (title, msg) => new Promise(ok => { showPad(title, msg); pinDone = ok; });
+function endPin(v) { const f = pinDone; pinDone = null; f?.(v); }
+function pressKey(v) {
+  if (!pinDone) return;
+  typed = v === "del" ? typed.slice(0, -1) : (typed + v).slice(0, PIN_LEN); drawDots();
+  if (typed.length === PIN_LEN) endPin(typed);
+}
+// Zwraca true po poprawnym PIN-ie. Po 5 błędach kolejne próby są coraz bardziej opóźniane.
+async function checkPin(title) {
+  const run = ++pinRun; let msg = "";
+  while (lock && run === pinRun) {
+    if (lock.until > Date.now()) {
+      showPad(title);
+      while (run === pinRun && lock?.until > Date.now()) { $("#pin-msg").textContent = `Za dużo prób. Poczekaj ${Math.ceil((lock.until - Date.now()) / 1000)} s.`; await new Promise(k => setTimeout(k, 250)); }
+      msg = ""; continue;
+    }
+    const pin = await readPin(title, msg); if (pin === null || run !== pinRun) return false;
+    const now = lock; if (!now) return true;
+    if (await hashPin(pin, now.salt) === now.hash) { if (now.fails) await saveLock({ ...now, fails: 0, until: 0 }).catch(() => {}); return run === pinRun; }
+    const fails = now.fails + 1, next = { ...now, fails, until: fails >= 5 ? Date.now() + Math.min(3600, 30 * 2 ** (fails - 5)) * 1000 : 0 };
+    await saveLock(next).catch(() => { lock = next; }); msg = "Nieprawidłowy PIN";
+  }
+  return !lock;
+}
+async function lockNow() {
+  if (!lock || locked) return;
+  locked = true; answer(false); pinRun++; endPin(null); document.body.classList.add("locked");
+  await checkPin("Wpisz PIN"); locked = false; document.body.classList.remove("locked"); hidePad();
+}
+async function newPin() {
+  pinRun++; const a = await readPin("Nowy PIN", "Wpisz 4 cyfry"); if (!a) return;
+  const b = await readPin("Powtórz PIN", "Wpisz te same 4 cyfry"); if (!b) return;
+  if (a !== b) { toast("PIN-y się różnią. Spróbuj ponownie."); return; }
+  const salt = [...crypto.getRandomValues(new Uint8Array(16))];
+  try { await saveLock({ salt, hash: await hashPin(a, salt), fails: 0, until: 0 }); toast("Blokada PIN włączona"); } catch { toast("Nie udało się włączyć blokady."); }
+}
+document.addEventListener("visibilitychange", () => {
+  if (!lock) return;
+  if (document.hidden) { hiddenAt = Date.now(); $("#cover").hidden = false; }
+  else { if (Date.now() - hiddenAt > GRACE) lockNow(); $("#cover").hidden = true; }
+});
+document.addEventListener("keydown", e => { if (pinDone && $("#ask").hidden) { if (/^\d$/.test(e.key)) pressKey(e.key); else if (e.key === "Backspace") pressKey("del"); } });
 let toastTimer;
 function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 3000); }
 
@@ -198,7 +259,9 @@ const posView = () => `<h1>Pozycje</h1><p class="mut">${allPos().length} pozycji
 /* ---------- dane ---------- */
 const setView = () => `<h1>Dane</h1><div class="card"><strong>Wszystko jest tylko w tym telefonie</strong><p class="mut">Aplikacja niczego nie wysyła do internetu. Usunięcie jej ikony kasuje też wpisy, dlatego co jakiś czas zapisz kopię.</p><p>Wpisy: ${state.entries.length}<br>Obrazki: ${Object.keys(images).length}</p></div>
 <p class="mut">Plik kopii nie jest zaszyfrowany. Trzymaj go w bezpiecznym miejscu.</p>
-<div class="stack">${PREVIEW ? `<p class="mut">Zapis kopii do pliku działa w wersji zainstalowanej, nie w podglądzie.</p>` : `<button class="btn" data-act="export">Zapisz kopię</button>`}<label class="btn sec">Wczytaj kopię<input id="import" type="file" accept=".json,application/json" hidden></label><button class="btn txt" data-act="wipe">Usuń wszystkie dane</button></div>`;
+<h2>Blokada PIN</h2><p class="mut">${lock ? "Włączona. Aplikacja pyta o PIN po uruchomieniu i po 30 sekundach w tle." : "Wyłączona. Każdy, kto odblokuje telefon, może otworzyć aplikację."} PIN-u nie da się odzyskać, można tylko usunąć dane i wczytać kopię.</p>
+<div class="stack" style="margin-bottom:28px">${lock ? `<button class="btn sec" data-act="pinchange">Zmień PIN</button><button class="btn txt" data-act="pinoff">Wyłącz blokadę</button>` : `<button class="btn sec" data-act="pinon">Włącz blokadę PIN</button>`}</div>
+<h2>Kopia zapasowa</h2><div class="stack">${PREVIEW ? `<p class="mut">Zapis kopii do pliku działa w wersji zainstalowanej, nie w podglądzie.</p>` : `<button class="btn" data-act="export">Zapisz kopię</button>`}<label class="btn sec">Wczytaj kopię<input id="import" type="file" accept=".json,application/json" hidden></label><button class="btn txt" data-act="wipe">Usuń wszystkie dane</button></div>`;
 
 function render() {
   $("#view").innerHTML = { home: homeView, cal: calView, stats: statsView, game: gameView, pos: posView, set: setView }[ui.tab]();
@@ -276,6 +339,10 @@ async function addOption(key, field) {
   closeSheet();
 }
 let saving = false;
+async function eraseAll() {
+  try { await write((k, im) => { k.clear(); im.clear(); }); } catch { toast("Nie udało się usunąć danych."); return false; }
+  state = { entries: [], favs: [], custom: [], places: [], ejac: [], edits: {}, hidden: [] }; images = {}; game = null; lock = null; toast("Usunięto dane"); return true;
+}
 const acts = {
   tab: v => { ui.tab = v; ui.q = ""; ui.open = []; render(); scrollTo(0, 0); },
   month: v => { shift("y", "m", +v); render(); },
@@ -354,12 +421,21 @@ const acts = {
   pool: v => { favOnly = !!v; game = null; render(); },
   spin, take: async () => { if (await commit(s => { s.pick = { date: todayIso(), id: game.id }; })) render(); },
   untake: async () => { if (await commit(s => { delete s.pick; })) render(); },
+  key: v => pressKey(v),
+  pincancel: () => { pinRun++; endPin(null); if (!locked) hidePad(); },
+  pinon: async () => { await newPin(); if (!locked) hidePad(); render(); },
+  pinchange: async () => { if (await checkPin("Obecny PIN")) await newPin(); if (!locked) hidePad(); render(); },
+  pinoff: async () => { if (await checkPin("Obecny PIN")) { try { await saveLock(null); toast("Blokada wyłączona"); } catch { toast("Nie udało się wyłączyć blokady."); } } if (!locked) hidePad(); render(); },
+  forgot: async () => {
+    if (!await ask("Bez PIN-u można tylko usunąć wszystkie wpisy i obrazki, a potem wczytać kopię. Usunąć dane?", "Usuń wszystko")) return;
+    if (await eraseAll()) { while (sheets.length) sheets.pop().el.remove(); document.body.style.overflow = ""; pinRun++; endPin(null); render(); }
+  },
   export: async () => {
     const file = new File([JSON.stringify({ app: "intymnik", v: 1, state, images })], `kopia-${todayIso()}.json`, { type: "application/json" });
     if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; } }
     const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   },
-  wipe: async () => { if (!await ask("Usunąć wszystkie wpisy, ustawienia i obrazki? Tego nie da się cofnąć.", "Usuń wszystko")) return; try { await write((k, im) => { k.clear(); im.clear(); }); state = { entries: [], favs: [], custom: [], places: [], ejac: [], edits: {}, hidden: [] }; images = {}; game = null; render(); toast("Usunięto dane"); } catch { toast("Nie udało się usunąć danych."); } }
+  wipe: async () => { if (await ask("Usunąć wszystkie wpisy, ustawienia, obrazki i PIN? Tego nie da się cofnąć.", "Usuń wszystko") && await eraseAll()) render(); }
 };
 document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; acts[b.dataset.act](b.dataset.v); if (["place","ejac","dur","rate","unpick","date","do-place","do-ejac"].includes(b.dataset.act)) keepDraft(); });
 document.addEventListener("input", e => {
@@ -402,6 +478,6 @@ function readBackup(b) {
   const pics = Object.fromEntries(Object.entries(b.images || {}).filter(([, v]) => /^data:image\/jpeg;base64,/.test(v)));
   return { next: { entries, favs: strs(s.favs), custom, places: strs(s.places), ejac: strs(s.ejac), edits, hidden: strs(s.hidden) }, pics };
 }
-load().catch(e => { if (!PREVIEW) throw e; db = null; }).then(() => { render(); if (savedDraft) openForm(savedDraft, false); navigator.storage?.persist?.().catch(() => {}); })
+load().catch(e => { if (!PREVIEW) throw e; db = null; }).then(() => { lockNow(); render(); if (savedDraft) openForm(savedDraft, false); navigator.storage?.persist?.().catch(() => {}); })
   .catch(() => { $("#view").innerHTML = "<h1>Brak dostępu do pamięci</h1><p>Wyłącz tryb prywatny w Safari i otwórz aplikację ponownie.</p>"; });
 if (!PREVIEW && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
