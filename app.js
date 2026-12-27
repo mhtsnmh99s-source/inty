@@ -5,6 +5,8 @@ const MONTHS = ["styczeń","luty","marzec","kwiecień","maj","czerwiec","lipiec"
 const MONTHS_GEN = ["stycznia","lutego","marca","kwietnia","maja","czerwca","lipca","sierpnia","września","października","listopada","grudnia"];
 const PLACES = ["Sypialnia","Salon","Kuchnia","Łazienka","Prysznic","Wanna","U partnera / partnerki","Hotel","Samochód","Plener","Plaża","Namiot","Jacuzzi / basen","Biuro"];
 const EJAC = ["W pochwie","W prezerwatywie","W ustach","W odbycie","Na brzuchu","Na piersiach","Na plecach","Na pośladkach","Na udach","Na twarzy","Na dłoniach","Na pościeli","Bez ejakulacji"];
+const PARTS = ["Rano", "Przed południem", "Po południu", "Wieczór", "Noc"];
+const partOf = h => h < 5 || h >= 22 ? "Noc" : h < 9 ? "Rano" : h < 12 ? "Przed południem" : h < 18 ? "Po południu" : "Wieczór";
 const DURATIONS = [10, 15, 20, 30, 45, 60, 90];
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.9 3.2 1.2-6.6L2.5 9.5l6.6-.9z"/></svg>';
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.500 2 12 2 8a5.200 5.200 0 0 1 10-2 5.200 5.200 0 0 1 10 2c0 4-3 7.500-10 13z"/></svg>';
@@ -171,7 +173,7 @@ const banner = () => PREVIEW ? `<div class="card"><strong>Wersja próbna</strong
 /* ---------- kalendarz ---------- */
 function entryCard(e) {
   return `<button class="card" data-act="edit" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place || "Bez miejsca")}</strong>${e.rating ? `<span class="score">★ ${e.rating}/10</span>` : ""}</div>
-  <div class="mut">${[e.dur && dur(e.dur), e.ejac.join(", ")].filter(Boolean).map(esc).join(" · ")}</div>
+  <div class="mut">${[e.part, e.dur && dur(e.dur), e.ejac.join(", ")].filter(Boolean).map(esc).join(" · ")}</div>
   ${e.pos.length ? `<div class="mini">${e.pos.map(posById).map(p => `<div>${picture(p)}<span>${esc(p.name)}</span></div>`).join("")}</div>` : ""}${e.gear.length ? `<div class="mini tiny">${e.gear.map(gadgetById).map(g => `<div>${picture(g)}<span>${esc(g.name)}</span></div>`).join("")}</div>` : ""}${e.note ? `<p class="mut">${esc(e.note)}</p>` : ""}</button>`;
 }
 function calView() {
@@ -229,6 +231,7 @@ function statsView() {
   <h2>Kategorie pozycji</h2>${bars(tally(used.map(id => catName(posById(id).cat))))}
   <h2>Gadżety</h2>${bars(tally(es.flatMap(e => e.gear)).map(([id, n]) => [gadgetById(id).name, n]))}
   <h2>Miejsce ejakulacji</h2>${bars(tally(es.flatMap(e => e.ejac)))}
+  <h2>Pora dnia</h2>${bars(PARTS.map(v => [v, es.filter(e => e.part === v).length]).filter(x => x[1]))}
   <h2>Gdzie</h2>${bars(tally(es.map(e => e.place).filter(Boolean)))}`;
 }
 
@@ -318,6 +321,7 @@ const chipSet = (key, list, sel) => `<div class="chips">${list.map(v => `<button
 const union = (a, b) => [...new Set([...a, ...b])];
 const formHtml = () => `${head(draft.id ? "Wpis" : "Nowy wpis", `<button data-act="save">Zapisz</button>`)}<div>
 <h2>Dzień</h2><div class="chips" style="margin-bottom:10px">${[["Dziś", 0], ["Wczoraj", 1], ["Przedwczoraj", 2]].map(([n, k]) => `<button class="chip" data-act="date" data-v="${ago(k)}" aria-pressed="${draft.date === ago(k)}">${n}</button>`).join("")}</div><input id="f-date" type="date" aria-label="Dzień" max="${todayIso()}" value="${draft.date}">
+<h2>Pora dnia</h2><div class="chips">${PARTS.map(v => `<button class="chip" data-act="part" data-v="${v}" aria-pressed="${draft.part === v}">${v}</button>`).join("")}</div>
 <h2>Czas trwania <span id="dur-now" class="score">${draft.dur ? dur(draft.dur) : ""}</span></h2><div class="chips" style="margin-bottom:10px">${DURATIONS.map(d => `<button class="chip" data-act="dur" data-v="${d}" aria-pressed="${draft.dur === d}">${d} min</button>`).join("")}</div><input id="f-dur" type="number" inputmode="numeric" min="1" max="1440" placeholder="Inny czas w minutach" aria-label="Czas w minutach" value="${draft.dur || ""}">
 <h2>Gdzie</h2>${chipSet("place", union(union(PLACES, state.places), draft.place ? [draft.place] : []), [draft.place])}
 <h2>Pozycje</h2>${draft.pos.length ? `<div class="plist" style="margin-bottom:10px">${draft.pos.map(id => { const p = posById(id); return `<div class="pos"><button data-act="detail" data-v="${esc(id)}">${picture(p)}<span><b>${esc(p.name)}</b></span></button><button class="x" data-act="unpick" data-v="${esc(id)}" aria-label="Usuń: ${esc(p.name)}">×</button></div>`; }).join("")}</div>` : ""}<button class="btn sec" data-act="picker">${draft.pos.length ? "Dodaj kolejne pozycje" : "Wybierz pozycje"}</button>
@@ -326,7 +330,7 @@ const formHtml = () => `${head(draft.id ? "Wpis" : "Nowy wpis", `<button data-ac
 <h2>Ocena <span class="score">${draft.rating ? draft.rating + "/10" : ""}</span></h2><div class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-act="rate" data-v="${i + 1}" class="${i < draft.rating ? "on" : ""}" aria-label="${i + 1} na 10">${STAR}</button>`).join("")}</div>
 <h2>Notatka</h2><textarea id="f-note" aria-label="Notatka" placeholder="Opcjonalnie">${esc(draft.note)}</textarea>
 <div class="stack"><button class="btn" data-act="save">Zapisz</button>${draft.id ? `<button class="btn txt" data-act="del">Usuń wpis</button>` : ""}</div></div>`;
-const blank = (date, min = null) => ({ id: "", date, place: "", pos: date === todayIso() && todayPick() ? [todayPick()] : [], ejac: [], gear: [], dur: min, rating: 0, note: "" });
+const blank = (date, min = null) => ({ id: "", date, part: "", place: "", pos: date === todayIso() && todayPick() ? [todayPick()] : [], ejac: [], gear: [], dur: min, rating: 0, note: "" });
 // fresh = false: szkic po stoperze lub przywrócony, zamknięcie zawsze pyta o potwierdzenie
 function openForm(e, fresh = true) { draft = structuredClone(e); draft.gear ??= []; original = fresh ? JSON.stringify(draft) : ""; openSheet({ form: true, html: formHtml }); }
 const pickHtml = () => `${head("Pozycje", `<span class="mut">${draft.pos.length} wybrane</span>`, "Gotowe")}<div>${posFilters()}<div id="grid">${posGrid(draft.pos)}</div></div>`;
@@ -385,7 +389,7 @@ const acts = {
   start: async () => { if (!state.timer && await commit(s => { s.timer = Date.now(); })) render(); },
   stop: async () => {
     const t = state.timer; if (!t) return;
-    const d = new Date(t), e = { ...blank(iso(d.getFullYear(), d.getMonth(), d.getDate()), Math.min(1440, Math.max(1, Math.round((Date.now() - t) / 60000)))), id: uid() };
+    const d = new Date(t), e = { ...blank(iso(d.getFullYear(), d.getMonth(), d.getDate()), Math.min(1440, Math.max(1, Math.round((Date.now() - t) / 60000)))), id: uid(), part: partOf(d.getHours()) };
     if (await commit(s => { delete s.timer; delete s.pick; s.entries.push(e); }, kv => kv.put(e, "draft"))) { ui.day = e.date; render(); openForm(e); toast(`Zapisano czas: ${dur(e.dur)}`); }
   },
   cancel: async () => { if (await ask("Anulować pomiar? Czas nie zostanie zapisany.", "Anuluj pomiar") && await commit(s => { delete s.timer; })) render(); },
@@ -395,6 +399,7 @@ const acts = {
   new: () => openForm(blank(ui.day)),
   edit: v => openForm(state.entries.find(e => e.id === v)),
   close: async () => { if (sheets.at(-1).form) { if (JSON.stringify(draft) !== original && !await ask("Odrzucić niezapisane zmiany?", "Odrzuć")) return; dropDraft(); } if (sheets.at(-1).bulk) { if (!await ask(`Nieprzypisane obrazki: ${queue.length}. Zakończyć? Przypisane już są zapisane.`, "Zakończ")) return; queue = []; } closeSheet(); },
+  part: v => { draft.part = draft.part === v ? "" : v; draw(); },
   place: v => { draft.place = draft.place === v ? "" : v; draw(); },
   ejac: v => { draft.ejac = v === "Bez ejakulacji" ? toggle(draft.ejac.filter(x => x === v), v) : toggle(draft.ejac.filter(x => x !== "Bez ejakulacji"), v); draw(); },
   dur: v => { draft.dur = draft.dur === +v ? null : +v; draw(); },
@@ -501,7 +506,7 @@ const acts = {
   },
   wipe: async () => { if (await ask("Usunąć wszystkie wpisy, ustawienia, obrazki i PIN? Tego nie da się cofnąć.", "Usuń wszystko") && await eraseAll()) render(); }
 };
-document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; acts[b.dataset.act](b.dataset.v); if (["place","ejac","dur","rate","unpick","gear","date","do-place","do-ejac"].includes(b.dataset.act)) keepDraft(); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; acts[b.dataset.act](b.dataset.v); if (["part","place","ejac","dur","rate","unpick","gear","date","do-place","do-ejac"].includes(b.dataset.act)) keepDraft(); });
 document.addEventListener("input", e => {
   const { id, value } = e.target;
   if (id === "q") { ui.q = value; drawGrid(); }
@@ -537,7 +542,7 @@ function readBackup(b) {
   const strs = a => (Array.isArray(a) ? a : []).filter(x => typeof x === "string"), s = b.state;
   const entries = s.entries.map(e => {
     if (!/^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(e.date)) throw 0;
-    return { id: String(e.id || uid()), date: e.date, place: String(e.place || ""), pos: strs(e.pos), ejac: strs(e.ejac), gear: strs(e.gear), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || "") };
+    return { id: String(e.id || uid()), date: e.date, part: PARTS.includes(e.part) ? e.part : "", place: String(e.place || ""), pos: strs(e.pos), ejac: strs(e.ejac), gear: strs(e.gear), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || "") };
   });
   const custom = (s.custom || []).map(p => ({ id: String(p.id), name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }));
   const edits = Object.fromEntries(Object.entries(s.edits || {}).filter(([k, p]) => p?.name && BASE_POSITIONS.some(b => b.id === k)).map(([k, p]) => [k, { name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }]));
