@@ -286,7 +286,7 @@ const posView = () => `<h1>Pozycje</h1><p class="mut">${allPos().length} pozycji
 
 /* ---------- dane ---------- */
 const setView = () => `<h1>Dane</h1><div class="card"><strong>Wszystko jest tylko w tym telefonie</strong><p class="mut">Aplikacja niczego nie wysyła do internetu. Usunięcie jej ikony kasuje też wpisy, dlatego co jakiś czas zapisz kopię.</p><p>Wpisy: ${state.entries.length}<br>Obrazki: ${Object.keys(images).length}</p></div>
-<p class="mut">Plik kopii nie jest zaszyfrowany. Trzymaj go w bezpiecznym miejscu.</p>
+<p class="mut">Plik kopii nie jest zaszyfrowany. Trzymaj go w bezpiecznym miejscu. Na nowym telefonie zainstaluj aplikację i wybierz „Wczytaj kopię”.</p>
 <h2>Edytuj kafelki</h2><p class="mut">Zdjęcia, nazwy i usuwanie.</p><div class="opts">${[["opts", "place", "Miejsca", state.lists.place.length], ["opts", "ejac", "Miejsca ejakulacji", state.lists.ejac.length], ["gears", "", "Gadżety", state.gadgets.filter(g => !g.off).length]].map(([a, v, n, k]) => `<button data-act="${a}" data-v="${v}"><span style="flex:1">${n}</span><span class="mut">${k} ›</span></button>`).join("")}</div>
 <h2>Blokada PIN</h2><p class="mut">${lock ? "Włączona. Aplikacja pyta o PIN po uruchomieniu i po 30 sekundach w tle." : "Wyłączona. Każdy, kto odblokuje telefon, może otworzyć aplikację."} PIN-u nie da się odzyskać, można tylko usunąć dane i wczytać kopię.${lock ? "" : " Po włączeniu PIN-u możesz dodać Face ID."}</p>
 <div class="stack" style="margin-bottom:28px">${lock ? `${PREVIEW ? `<p class="mut">Face ID działa tylko w aplikacji zainstalowanej na iPhonie.</p>` : lock.bio ? `<button class="btn sec" data-act="biooff">Wyłącz Face ID</button>` : `<button class="btn" data-act="bioon">Włącz Face ID</button>`}<button class="btn sec" data-act="pinchange">Zmień PIN</button><button class="btn txt" data-act="pinoff">Wyłącz blokadę</button>` : `<button class="btn sec" data-act="pinon">Włącz blokadę PIN</button>`}</div>
@@ -325,7 +325,8 @@ const chipSet = (key, list, sel) => `<div class="chips">${list.map(v => `<button
 const optName = k => k.slice(k.indexOf(":") + 1), NO_EJAC = "ejac:Bez ejakulacji";
 const pic = k => images[k] ? `<img class="pic" src="${esc(images[k])}" alt="">` : `<span class="pic ${state.icons[k] ? "" : "none"}" aria-hidden="true">${esc(state.icons[k] || [...optName(k)][0])}</span>`;
 const LISTS = { place: "Miejsca", ejac: "Miejsca ejakulacji" };
-const optsHtml = key => `${head(LISTS[key], "", "Gotowe")}<div><p class="mut">Dotknij kafelka, aby zmienić nazwę lub zdjęcie albo go usunąć.</p><div class="opts">${state.lists[key].map(v => `<button data-act="editopt" data-v="${esc(key + ":" + v)}">${pic(key + ":" + v)}${esc(v)}</button>`).join("")}</div><div class="stack"><button class="btn sec" data-act="newopt" data-v="${key}">Dodaj własne</button></div></div>`;
+const row = (action, v, thumb, name, del) => `<div class="optrow"><button data-act="${action}" data-v="${esc(v)}">${thumb}${esc(name)}</button>${del ? `<button class="bin" data-act="${del}" data-v="${esc(v)}" aria-label="Usuń: ${esc(name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10 11v5M14 11v5"/></svg></button>` : ""}</div>`;
+const optsHtml = key => `${head(LISTS[key], "", "Gotowe")}<div><p class="mut">Dotknij nazwy, aby ją zmienić lub dodać zdjęcie. Kosz usuwa z listy.</p><div class="opts">${state.lists[key].map(v => row("editopt", key + ":" + v, pic(key + ":" + v), v, key + ":" + v !== NO_EJAC && "binopt")).join("")}</div><div class="stack"><button class="btn sec" data-act="newopt" data-v="${key}">Dodaj własne</button></div></div>`;
 let optForm;
 function openOpt(key, name) {
   const k = key + ":" + name; optForm = { key, old: name, name, img: name && images[k] || "", emoji: name && state.icons[k] || "" };
@@ -382,7 +383,22 @@ async function toJpeg(f, max = 900) {
 /* ---------- obsługa ---------- */
 const toggle = (a, v) => a.includes(v) ? a.filter(x => x !== v) : [...a, v];
 function shift(yk, mk, by) { const d = new Date(ui[yk], ui[mk] + by, 1); ui[yk] = d.getFullYear(); ui[mk] = d.getMonth(); }
-let saving = false;
+let saving = false, ready = false; // ready: wszystkie dane i obrazki wczytane z bazy
+// Zwracają true, gdy użytkownik potwierdził i element został usunięty.
+async function removeOpt(key, old) {
+  const k = key + ":" + old, used = state.entries.some(e => key === "place" ? e.place === old : e.ejac.includes(old));
+  if (!await ask(`Usunąć „${old}” z listy?${used ? " Nazwa zostanie w dotychczasowych wpisach." : ""}`, "Usuń")) return;
+  if (!await commit(s => { s.lists[key] = s.lists[key].filter(x => x !== old); delete s.icons[k]; })) return;
+  write((kv, im) => im.delete(k)).catch(() => {}); delete images[k]; toast("Usunięto"); return true;
+}
+async function removeGear(id) {
+  const used = state.entries.some(e => e.gear.includes(id));
+  if (!await ask(`Usunąć „${gadgetById(id).name}”?${used ? " Zostanie w dotychczasowych wpisach." : ""}`, "Usuń gadżet")) return;
+  if (!await commit(s => { if (used) s.gadgets.find(g => g.id === id).off = true; else s.gadgets = s.gadgets.filter(g => g.id !== id); })) return;
+  if (!used) { write((k, im) => im.delete(id)).catch(() => {}); delete images[id]; }
+  if (formOpen() && !state.entries.some(e => e.id === draft.id && e.gear.includes(id))) { draft.gear = draft.gear.filter(x => x !== id); keepDraft(); }
+  toast("Usunięto gadżet"); return true;
+}
 async function eraseAll() {
   try { await write((k, im) => { k.clear(); im.clear(); }); } catch { toast("Nie udało się usunąć danych."); return false; }
   state = emptyState(); images = {}; game = null; lock = null; toast("Usunięto dane"); return true;
@@ -434,15 +450,11 @@ const acts = {
     if (!old && formOpen()) { if (key === "place") draft.place = name; else draft.ejac = [...draft.ejac.filter(x => x !== optName(NO_EJAC)), name]; keepDraft(); }
     closeSheet(); toast("Zapisano");
   },
-  delopt: async () => {
-    const { key, old } = optForm, k = key + ":" + old, used = state.entries.some(e => key === "place" ? e.place === old : e.ejac.includes(old));
-    if (!await ask(`Usunąć „${old}” z listy?${used ? " Nazwa zostanie w dotychczasowych wpisach." : ""}`, "Usuń")) return;
-    if (!await commit(s => { s.lists[key] = s.lists[key].filter(x => x !== old); delete s.icons[k]; })) return;
-    write((kv, im) => im.delete(k)).catch(() => {}); delete images[k]; closeSheet(); toast("Usunięto");
-  },
+  delopt: async () => { if (await removeOpt(optForm.key, optForm.old)) closeSheet(); },
+  binopt: async v => { if (await removeOpt(v.slice(0, v.indexOf(":")), optName(v))) draw(); },
   gear: v => { draft.gear = toggle(draft.gear, v); draw(); },
   newgear: () => openGear(""),
-  gears: () => openSheet({ html: () => `${head("Gadżety", "", "Gotowe")}<div><p class="mut">Dotknij gadżetu, aby dodać zdjęcie, zmienić nazwę lub go usunąć.</p><div class="gads">${gearTiles(state.gadgets.filter(g => !g.off), "editgear")}</div><div class="stack"><button class="btn sec" data-act="newgear">Dodaj własny gadżet</button></div></div>` }),
+  gears: () => openSheet({ html: () => `${head("Gadżety", "", "Gotowe")}<div><p class="mut">Dotknij nazwy, aby ją zmienić lub dodać zdjęcie. Kosz usuwa z listy.</p><div class="opts">${state.gadgets.filter(g => !g.off).map(g => row("editgear", g.id, images[g.id] ? `<img class="pic" src="${esc(images[g.id])}" alt="">` : `<span class="pic none" aria-hidden="true">${esc([...g.name][0])}</span>`, g.name, "bingear")).join("")}</div><div class="stack"><button class="btn sec" data-act="newgear">Dodaj własny gadżet</button></div></div>` }),
   editgear: v => openGear(v),
   savegear: async () => {
     if (saving) return; const { id, img, fresh } = gearForm, name = gearForm.name.trim(); if (!name) return toast("Wpisz nazwę.");
@@ -455,14 +467,8 @@ const acts = {
       closeSheet(); toast("Zapisano gadżet");
     } finally { saving = false; }
   },
-  delgear: async () => {
-    const id = gearForm.id, used = state.entries.some(e => e.gear.includes(id));
-    if (!await ask(`Usunąć „${gadgetById(id).name}”?${used ? " Zostanie w dotychczasowych wpisach." : ""}`, "Usuń gadżet")) return;
-    if (!await commit(s => { if (used) s.gadgets.find(g => g.id === id).off = true; else s.gadgets = s.gadgets.filter(g => g.id !== id); })) return;
-    if (!used) { write((k, im) => im.delete(id)).catch(() => {}); delete images[id]; }
-    if (formOpen() && !state.entries.some(e => e.id === draft.id && e.gear.includes(id))) { draft.gear = draft.gear.filter(x => x !== id); keepDraft(); }
-    closeSheet(); toast("Usunięto gadżet");
-  },
+  delgear: async () => { if (await removeGear(gearForm.id)) closeSheet(); },
+  bingear: async v => { if (await removeGear(v)) draw(); },
   picker: () => { ui.q = ""; ui.open = []; openSheet({ picker: true, html: pickHtml }); },
   fold: v => { if (ui.q.trim()) return; ui.open = toggle(ui.open, v); drawGrid(); (sheets.at(-1)?.el || document).querySelector(`[data-act="fold"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
   save: async () => {
@@ -532,13 +538,15 @@ const acts = {
     if (await eraseAll()) { while (sheets.length) sheets.pop().el.remove(); document.body.style.overflow = ""; pinRun++; endPin(null); render(); }
   },
   export: async () => {
-    const file = new File([JSON.stringify({ app: "intymnik", v: 1, state, images })], `kopia-${todayIso()}.json`, { type: "application/json" });
+    const text = JSON.stringify({ app: "intymnik", v: 2, state, images });
+    try { const b = readBackup(JSON.parse(text)), n = x => Object.keys(x).length; if (b.next.entries.length !== state.entries.length || b.next.custom.length !== state.custom.length || n(b.pics) !== n(images)) throw 0; } catch { return toast("Kopia nie przeszła kontroli i nie została zapisana."); }
+    const file = new File([text], `kopia-${todayIso()}.json`, { type: "application/json" });
     if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; } }
     const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   },
   wipe: async () => { if (await ask("Usunąć wszystkie wpisy, ustawienia, obrazki i PIN? Tego nie da się cofnąć.", "Usuń wszystko") && await eraseAll()) render(); }
 };
-document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled) return; acts[b.dataset.act](b.dataset.v); if (["part","place","ejac","dur","rate","unpick","gear","date"].includes(b.dataset.act)) keepDraft(); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled || !ready) return; acts[b.dataset.act](b.dataset.v); if (["part","place","ejac","dur","rate","unpick","gear","date"].includes(b.dataset.act)) keepDraft(); });
 document.addEventListener("input", e => {
   const { id, value } = e.target;
   if (id === "q") { ui.q = value; drawGrid(); }
@@ -567,7 +575,7 @@ document.addEventListener("change", async e => {
     e.target.value = "";
     let next, pics;
     try { ({ next, pics } = readBackup(JSON.parse(await f.text()))); } catch { return toast("To nie jest prawidłowa kopia."); }
-    if (!await ask(`Kopia zawiera wpisy: ${next.entries.length}. Zastąpić nią obecne dane?`, "Zastąp")) return;
+    if (!await ask(`Kopia zawiera wpisy: ${next.entries.length}, obrazki: ${Object.keys(pics).length}. Zastąpić nią obecne dane?`, "Zastąp")) return;
     try { await write((kv, im) => { kv.put(next, "state"); im.clear(); Object.entries(pics).forEach(([k, v]) => im.put(v, k)); }); state = next; images = pics; render(); toast("Wczytano kopię"); }
     catch { toast("Nie udało się wczytać kopii."); }
   }
@@ -586,6 +594,7 @@ function readBackup(b) {
   const pics = Object.fromEntries(Object.entries(b.images || {}).filter(([, v]) => /^data:image\/jpeg;base64,/.test(v)));
   return { next: { entries, favs: strs(s.favs), custom, lists: s.lists ? { place: merge(strs(s.lists.place), []), ejac: merge(strs(s.lists.ejac), []) } : oldLists({ places: strs(s.places), ejac: strs(s.ejac) }), edits, hidden: strs(s.hidden), gadgets, icons }, pics };
 }
-load().catch(e => { if (!PREVIEW) throw e; db = null; }).then(() => { lockNow(); render(); if (savedDraft) openForm(savedDraft, false); navigator.storage?.persist?.().catch(() => {}); })
+$("#view").innerHTML = `<p class="mut" role="status">Wczytuję dane…</p>`;
+load().catch(e => { if (!PREVIEW) throw e; db = null; }).then(() => { ready = true; lockNow(); render(); if (savedDraft) openForm(savedDraft, false); navigator.storage?.persist?.().catch(() => {}); })
   .catch(() => { $("#view").innerHTML = "<h1>Brak dostępu do pamięci</h1><p>Wyłącz tryb prywatny w Safari i otwórz aplikację ponownie.</p>"; });
 if (!PREVIEW && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
