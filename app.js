@@ -20,13 +20,27 @@ const dur = m => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor
 const dec = n => n.toFixed(1).replace(".", ",");
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
-/* ---------- baza w telefonie (IndexedDB) ---------- */
+/* ---------- wygląd ---------- */
+const MODES = [["auto", "Jak w iPhonie"], ["light", "Jasny"], ["dark", "Ciemny"]], COLORS = [["malina", "Malinowy"], ["red", "Czerwony"], ["pink", "Różowy"]];
+const validLook = l => ({ mode: MODES.some(m => m[0] === l?.mode) ? l.mode : "auto", color: COLORS.some(c => c[0] === l?.color) ? l.color : "malina" });
+// Kopia w localStorage jest po to, żeby kolory były dobre od pierwszej chwili, także na ekranie PIN.
+function applyLook(l) {
+  const { mode, color } = validLook(l), d = document.documentElement;
+  if (mode !== "auto") d.dataset.theme = mode; else if (!PREVIEW) delete d.dataset.theme;
+  d.dataset.color = color;
+  document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.removeAttribute("media"); m.content = getComputedStyle(d).getPropertyValue("--bg").trim(); });
+  try { localStorage.setItem("inty-look", JSON.stringify({ mode, color })); } catch {}
+}
 const PREVIEW = document.documentElement.hasAttribute("data-preview");
+try { applyLook(JSON.parse(localStorage.getItem("inty-look"))); } catch { applyLook(); }
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyLook(state.look));
+
+/* ---------- baza w telefonie (IndexedDB) ---------- */
 let db, images = {}, savedDraft = null;
 const GADGETS = [["g-bielizna", "Bielizna erotyczna"], ["g-pingwinek", "Pingwinek"], ["g-wibrator", "Wibrator"], ["g-dildo", "Dildo"]];
 const merge = (a, b) => [...new Set([...a, ...b])];
 const oldLists = s => ({ place: merge(PLACES, s.places || []), ejac: merge(EJAC, s.ejac || []) }); // zapis sprzed edytowalnych list
-const emptyState = () => ({ entries: [], favs: [], custom: [], lists: oldLists({}), edits: {}, hidden: [], icons: {}, gadgets: GADGETS.map(([id, name]) => ({ id, name })) });
+const emptyState = () => ({ entries: [], favs: [], custom: [], lists: oldLists({}), edits: {}, hidden: [], icons: {}, look: validLook(), gadgets: GADGETS.map(([id, name]) => ({ id, name })) });
 let state = emptyState();
 const openDb = () => new Promise((ok, no) => {
   const r = indexedDB.open("intymnik", 1);
@@ -133,7 +147,6 @@ async function newPin() {
   try { await saveLock({ salt, hash: await hashPin(a, salt), fails: 0, until: 0, ...(lock?.bio ? { bio: lock.bio } : {}) }); toast("Blokada PIN włączona"); } catch { toast("Nie udało się włączyć blokady."); }
 }
 document.addEventListener("visibilitychange", () => {
-  if (!lock) return;
   if (document.hidden) { hiddenAt = Date.now(); $("#cover").hidden = false; }
   else { if (Date.now() - hiddenAt > GRACE) lockNow(); $("#cover").hidden = true; }
 });
@@ -286,11 +299,13 @@ const posView = () => `<h1>Pozycje</h1><p class="mut">${allPos().length} pozycji
 
 /* ---------- dane ---------- */
 const setView = () => `<h1>Dane</h1><div class="card"><strong>Wszystko jest tylko w tym telefonie</strong><p class="mut">Aplikacja niczego nie wysyła do internetu. Usunięcie jej ikony kasuje też wpisy, dlatego co jakiś czas zapisz kopię.</p><p>Wpisy: ${state.entries.length}<br>Obrazki: ${Object.keys(images).length}</p></div>
-<p class="mut">Plik kopii nie jest zaszyfrowany. Trzymaj go w bezpiecznym miejscu. Na nowym telefonie zainstaluj aplikację i wybierz „Wczytaj kopię”.</p>
+<p class="mut">Kopię możesz zaszyfrować hasłem. Na nowym telefonie zainstaluj aplikację i wybierz „Wczytaj kopię”.</p>
+<h2>Wygląd</h2><div class="seg">${MODES.map(([v, n]) => `<button data-act="mode" data-v="${v}" aria-pressed="${state.look.mode === v}">${n}</button>`).join("")}</div>
+<div class="themes">${COLORS.map(([v, n]) => `<button data-act="color" data-v="${v}" aria-pressed="${state.look.color === v}"><i class="sw-${v}"></i>${n}</button>`).join("")}</div>
 <h2>Edytuj kafelki</h2><p class="mut">Zdjęcia, nazwy i usuwanie.</p><div class="opts">${[["opts", "place", "Miejsca", state.lists.place.length], ["opts", "ejac", "Miejsca ejakulacji", state.lists.ejac.length], ["gears", "", "Gadżety", state.gadgets.filter(g => !g.off).length]].map(([a, v, n, k]) => `<button data-act="${a}" data-v="${v}"><span style="flex:1">${n}</span><span class="mut">${k} ›</span></button>`).join("")}</div>
 <h2>Blokada PIN</h2><p class="mut">${lock ? "Włączona. Aplikacja pyta o PIN po uruchomieniu i po 30 sekundach w tle." : "Wyłączona. Każdy, kto odblokuje telefon, może otworzyć aplikację."} PIN-u nie da się odzyskać, można tylko usunąć dane i wczytać kopię.${lock ? "" : " Po włączeniu PIN-u możesz dodać Face ID."}</p>
 <div class="stack" style="margin-bottom:28px">${lock ? `${PREVIEW ? `<p class="mut">Face ID działa tylko w aplikacji zainstalowanej na iPhonie.</p>` : lock.bio ? `<button class="btn sec" data-act="biooff">Wyłącz Face ID</button>` : `<button class="btn" data-act="bioon">Włącz Face ID</button>`}<button class="btn sec" data-act="pinchange">Zmień PIN</button><button class="btn txt" data-act="pinoff">Wyłącz blokadę</button>` : `<button class="btn sec" data-act="pinon">Włącz blokadę PIN</button>`}</div>
-<h2>Kopia zapasowa</h2><div class="stack">${PREVIEW ? `<p class="mut">Zapis kopii do pliku działa w wersji zainstalowanej, nie w podglądzie.</p>` : `<button class="btn" data-act="export">Zapisz kopię</button>`}<label class="btn sec">Wczytaj kopię<input id="import" type="file" accept=".json,application/json" hidden></label><button class="btn txt" data-act="wipe">Usuń wszystkie dane</button></div>`;
+<h2>Kopia zapasowa</h2><div class="stack">${PREVIEW ? `<p class="mut">Zapis kopii do pliku działa w wersji zainstalowanej, nie w podglądzie.</p>` : `<button class="btn" data-act="export">Zapisz kopię</button>`}<label class="btn sec">Wczytaj kopię<input id="import" type="file" hidden></label><button class="btn txt" data-act="wipe">Usuń wszystkie dane</button></div>`;
 
 function render() {
   $("#view").innerHTML = { home: homeView, cal: calView, stats: statsView, game: gameView, pos: posView, set: setView }[ui.tab]();
@@ -399,6 +414,35 @@ async function removeGear(id) {
   if (formOpen() && !state.entries.some(e => e.id === draft.id && e.gear.includes(id))) { draft.gear = draft.gear.filter(x => x !== id); keepDraft(); }
   toast("Usunięto gadżet"); return true;
 }
+/* Kopia: zwykły JSON albo "INTY1" + sól (16) + IV (12) + AES-256-GCM. Klucz z hasła: PBKDF2-SHA-256, 600 000 iteracji. */
+let backup = null, working = false;
+const MAGIC = new TextEncoder().encode("INTY1");
+const backupKey = async (pass, salt, use) => crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 600000 }, await crypto.subtle.importKey("raw", new TextEncoder().encode(pass.normalize("NFC")), "PBKDF2", false, ["deriveKey"]), { name: "AES-GCM", length: 256 }, false, [use]);
+async function encryptBackup(text, pass) {
+  const salt = random(16), iv = random(12), data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await backupKey(pass, salt, "encrypt"), new TextEncoder().encode(text));
+  return new Uint8Array(await new Blob([MAGIC, salt, iv, data]).arrayBuffer());
+}
+const isEncrypted = b => MAGIC.every((x, i) => b[i] === x);
+const decryptBackup = async (b, pass) => new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(21, 33) }, await backupKey(pass, b.slice(5, 21), "decrypt"), b.subarray(33)));
+const exportHtml = () => `${head("Kopia zapasowa", "", backup ? "Gotowe" : "Anuluj")}<div>${working ? `<p class="mut" role="status">Przygotowuję kopię…</p>` : backup ? `<h2>Kopia jest gotowa i sprawdzona</h2><p>${esc(backup.name)} · ${Math.max(.1, backup.size / 1e6).toFixed(1).replace(".", ",")} MB</p><p class="mut">Wybierz „Zachowaj w Plikach”.</p><div class="stack"><button class="btn" data-act="savefile">Zapisz plik</button></div>`
+  : `<h2>Ustaw hasło kopii</h2><p class="mut">Bez hasła nikt nie odczyta pliku, Ty też nie. Zapisz je np. w aplikacji Hasła.</p><div class="stack"><input id="b-pass" type="password" autocomplete="new-password" placeholder="Hasło, co najmniej 8 znaków" aria-label="Hasło"><input id="b-pass2" type="password" autocomplete="new-password" placeholder="Powtórz hasło" aria-label="Powtórz hasło"><button class="btn" data-act="encexport">Utwórz zaszyfrowaną kopię</button><button class="btn txt" data-act="plainexport">Zapisz bez hasła</button></div>`}</div>`;
+// Kopia jest przed zapisaniem odczytywana z powrotem i porównywana z danymi w aplikacji.
+async function makeBackup(pass) {
+  const sheet = sheets.at(-1), same = () => sheets.at(-1) === sheet; working = true; draw();
+  try {
+    const text = JSON.stringify({ app: "intymnik", v: 3, state, images }), n = x => Object.keys(x).length, cnt = [state.entries.length, state.custom.length, n(images)].join();
+    const bytes = pass ? await encryptBackup(text, pass) : text, back = pass ? await decryptBackup(bytes, pass) : text, b = readBackup(JSON.parse(back));
+    if (back !== text || [b.next.entries.length, b.next.custom.length, n(b.pics)].join() !== cnt) throw 0;
+    if (same()) backup = new File([bytes], `kopia-${todayIso()}.${pass ? "inty" : "json"}`, { type: pass ? "application/octet-stream" : "application/json" });
+  } catch { toast("Nie udało się przygotować kopii. Nic nie zapisano."); } finally { working = false; if (same()) draw(); }
+}
+async function restoreText(text) {
+  let next, pics;
+  try { ({ next, pics } = readBackup(JSON.parse(text))); } catch { return toast("To nie jest prawidłowa kopia."); }
+  if (!await ask(`Kopia zawiera wpisy: ${next.entries.length}, obrazki: ${Object.keys(pics).length}. Zastąpić nią obecne dane?`, "Zastąp")) return;
+  try { await write((kv, im) => { kv.put(next, "state"); im.clear(); Object.entries(pics).forEach(([k, v]) => im.put(v, k)); }); state = next; images = pics; applyLook(state.look); render(); toast("Wczytano kopię"); }
+  catch { toast("Nie udało się wczytać kopii."); }
+}
 async function eraseAll() {
   try { await write((k, im) => { k.clear(); im.clear(); }); } catch { toast("Nie udało się usunąć danych."); return false; }
   state = emptyState(); images = {}; game = null; lock = null; toast("Usunięto dane"); return true;
@@ -422,7 +466,7 @@ const acts = {
   yes: () => answer(true), no: () => answer(false),
   new: () => openForm(blank(ui.day)),
   edit: v => openForm(state.entries.find(e => e.id === v)),
-  close: async () => { if (sheets.at(-1).form) { if (JSON.stringify(draft) !== original && !await ask("Odrzucić niezapisane zmiany?", "Odrzuć")) return; dropDraft(); } if (sheets.at(-1).bulk) { if (!await ask(`Nieprzypisane obrazki: ${queue.length}. Zakończyć? Przypisane już są zapisane.`, "Zakończ")) return; queue = []; } closeSheet(); },
+  close: async () => { if (sheets.at(-1).form) { if (JSON.stringify(draft) !== original && !await ask("Odrzucić niezapisane zmiany?", "Odrzuć")) return; dropDraft(); } if (sheets.at(-1).bulk) { if (!await ask(`Nieprzypisane obrazki: ${queue.length}. Zakończyć? Przypisane już są zapisane.`, "Zakończ")) return; queue = []; } sheets.at(-1).onclose?.(); closeSheet(); },
   part: v => { draft.part = draft.part === v ? "" : v; draw(); },
   place: v => { draft.place = draft.place === v ? "" : v; draw(); },
   ejac: v => { draft.ejac = v === "Bez ejakulacji" ? toggle(draft.ejac.filter(x => x === v), v) : toggle(draft.ejac.filter(x => x !== "Bez ejakulacji"), v); draw(); },
@@ -519,6 +563,8 @@ const acts = {
   pool: v => { favOnly = !!v; game = null; render(); },
   spin, take: async () => { if (await commit(s => { s.pick = { date: todayIso(), id: game.id }; })) render(); },
   untake: async () => { if (await commit(s => { delete s.pick; })) render(); },
+  mode: async v => { if (await commit(s => { s.look.mode = v; })) { applyLook(state.look); render(); } },
+  color: async v => { if (await commit(s => { s.look.color = v; })) { applyLook(state.look); render(); } },
   key: v => pressKey(v),
   pincancel: () => { pinRun++; endPin(null); if (!locked) hidePad(); },
   pinon: async () => { await newPin(); if (!locked) hidePad(); render(); },
@@ -537,12 +583,21 @@ const acts = {
     if (!await ask("Bez PIN-u można tylko usunąć wszystkie wpisy i obrazki, a potem wczytać kopię. Usunąć dane?", "Usuń wszystko")) return;
     if (await eraseAll()) { while (sheets.length) sheets.pop().el.remove(); document.body.style.overflow = ""; pinRun++; endPin(null); render(); }
   },
-  export: async () => {
-    const text = JSON.stringify({ app: "intymnik", v: 2, state, images });
-    try { const b = readBackup(JSON.parse(text)), n = x => Object.keys(x).length; if (b.next.entries.length !== state.entries.length || b.next.custom.length !== state.custom.length || n(b.pics) !== n(images)) throw 0; } catch { return toast("Kopia nie przeszła kontroli i nie została zapisana."); }
-    const file = new File([text], `kopia-${todayIso()}.json`, { type: "application/json" });
+  export: () => { backup = null; openSheet({ html: exportHtml, onclose: () => { backup = null; } }); },
+  encexport: async () => {
+    const p = $("#b-pass").value; if (p.length < 8) return toast("Hasło musi mieć co najmniej 8 znaków."); if (p !== $("#b-pass2").value) return toast("Hasła się różnią.");
+    makeBackup(p);
+  },
+  plainexport: async () => { if (await ask("Każdy, kto dostanie ten plik, zobaczy wpisy i zdjęcia. Zapisać bez hasła?", "Zapisz bez hasła")) makeBackup(""); },
+  savefile: async () => {
+    const file = backup; if (!file) return;
     if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; } }
     const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  },
+  pwok: async () => {
+    if (saving) return; saving = true; const s = sheets.at(-1); toast("Odszyfrowuję…");
+    try { const t = await decryptBackup(s.bytes, $("#i-pass").value); sheets.pop().el.remove(); if (!sheets.length) document.body.style.overflow = ""; saving = false; await restoreText(t); }
+    catch { toast("Złe hasło albo uszkodzony plik."); } finally { saving = false; }
   },
   wipe: async () => { if (await ask("Usunąć wszystkie wpisy, ustawienia, obrazki i PIN? Tego nie da się cofnąć.", "Usuń wszystko") && await eraseAll()) render(); }
 };
@@ -573,11 +628,9 @@ document.addEventListener("change", async e => {
   }
   if (e.target.id === "import") {
     e.target.value = "";
-    let next, pics;
-    try { ({ next, pics } = readBackup(JSON.parse(await f.text()))); } catch { return toast("To nie jest prawidłowa kopia."); }
-    if (!await ask(`Kopia zawiera wpisy: ${next.entries.length}, obrazki: ${Object.keys(pics).length}. Zastąpić nią obecne dane?`, "Zastąp")) return;
-    try { await write((kv, im) => { kv.put(next, "state"); im.clear(); Object.entries(pics).forEach(([k, v]) => im.put(v, k)); }); state = next; images = pics; render(); toast("Wczytano kopię"); }
-    catch { toast("Nie udało się wczytać kopii."); }
+    const bytes = new Uint8Array(await f.arrayBuffer().catch(() => new ArrayBuffer(0)));
+    if (!isEncrypted(bytes)) return restoreText(new TextDecoder().decode(bytes));
+    openSheet({ bytes, html: () => `${head("Hasło kopii")}<div><p class="mut">Ta kopia jest zaszyfrowana.</p><div class="stack"><input id="i-pass" type="password" autocomplete="current-password" placeholder="Hasło" aria-label="Hasło"><button class="btn" data-act="pwok">Odszyfruj</button></div></div>` });
   }
 });
 function readBackup(b) {
@@ -591,10 +644,10 @@ function readBackup(b) {
   const edits = Object.fromEntries(Object.entries(s.edits || {}).filter(([k, p]) => p?.name && BASE_POSITIONS.some(b => b.id === k)).map(([k, p]) => [k, { name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }]));
   const gadgets = Array.isArray(s.gadgets) ? s.gadgets.filter(g => g?.id && g.name).map(g => ({ id: String(g.id), name: String(g.name), ...(g.off ? { off: true } : {}) })) : emptyState().gadgets;
   const icons = Object.fromEntries(Object.entries(s.icons || {}).filter(([, v]) => typeof v === "string" && v).map(([k, v]) => [k, v.slice(0, 20)]));
-  const pics = Object.fromEntries(Object.entries(b.images || {}).filter(([, v]) => /^data:image\/jpeg;base64,/.test(v)));
-  return { next: { entries, favs: strs(s.favs), custom, lists: s.lists ? { place: merge(strs(s.lists.place), []), ejac: merge(strs(s.lists.ejac), []) } : oldLists({ places: strs(s.places), ejac: strs(s.ejac) }), edits, hidden: strs(s.hidden), gadgets, icons }, pics };
+  const pics = Object.fromEntries(Object.entries(b.images || {}).filter(([, v]) => typeof v === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v)));
+  return { next: { entries, favs: strs(s.favs), custom, lists: s.lists ? { place: merge(strs(s.lists.place), []), ejac: merge(strs(s.lists.ejac), []) } : oldLists({ places: strs(s.places), ejac: strs(s.ejac) }), edits, hidden: strs(s.hidden), gadgets, icons, look: validLook(s.look) }, pics };
 }
 $("#view").innerHTML = `<p class="mut" role="status">Wczytuję dane…</p>`;
-load().catch(e => { if (!PREVIEW) throw e; db = null; }).then(() => { ready = true; lockNow(); render(); if (savedDraft) openForm(savedDraft, false); navigator.storage?.persist?.().catch(() => {}); })
+load().catch(e => { if (!PREVIEW) throw e; db = null; }).then(() => { ready = true; applyLook(state.look); lockNow(); render(); if (savedDraft) openForm(savedDraft, false); navigator.storage?.persist?.().catch(() => {}); })
   .catch(() => { $("#view").innerHTML = "<h1>Brak dostępu do pamięci</h1><p>Wyłącz tryb prywatny w Safari i otwórz aplikację ponownie.</p>"; });
 if (!PREVIEW && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
