@@ -7,6 +7,9 @@ const PLACES = ["Sypialnia","Salon","Kuchnia","Łazienka","Prysznic","Wanna","U 
 const EJAC = ["W pochwie","W prezerwatywie","W ustach","W odbycie","Na brzuchu","Na piersiach","Na plecach","Na pośladkach","Na udach","Na twarzy","Na dłoniach","Na pościeli","Bez ejakulacji"];
 const PARTS = ["Rano", "Przed południem", "Po południu", "Wieczór", "Noc"];
 const partOf = h => h < 5 || h >= 22 ? "Noc" : h < 9 ? "Rano" : h < 12 ? "Przed południem" : h < 18 ? "Po południu" : "Wieczór";
+const FORE = ["Pocałunki", "Przytulanie", "Pieszczoty", "Masaż", "Pieszczoty dłonią", "Seks oralny", "Striptiz", "Wspólny prysznic", "Czułe słówka", "Zabawa gadżetem", "Nie było"];
+const NONE = { ejac: "Bez ejakulacji", fore: "Nie było" }; // te opcje wykluczają pozostałe w swojej liście
+const INITS = ["On", "Ona", "Wspólnie"];
 const RATINGS = [["😤", "Beznadziejnie"], ["😞", "Bardzo słabo"], ["😕", "Słabo"], ["😐", "Tak sobie"], ["🙂", "W porządku"], ["😊", "Dobrze"], ["😏", "Bardzo dobrze"], ["😍", "Świetnie"], ["🤩", "Rewelacyjnie"], ["🔥", "Boski seks"]]; // oceny 1–10
 const DURATIONS = [10, 15, 20, 30, 45, 60, 90];
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.9 3.2 1.2-6.6L2.5 9.5l6.6-.9z"/></svg>';
@@ -40,7 +43,9 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => appl
 let db, images = {}, savedDraft = null;
 const GADGETS = [["g-bielizna", "Bielizna erotyczna"], ["g-pingwinek", "Pingwinek"], ["g-wibrator", "Wibrator"], ["g-dildo", "Dildo"]];
 const merge = (a, b) => [...new Set([...a, ...b])];
-const oldLists = s => ({ place: merge(PLACES, s.places || []), ejac: merge(EJAC, s.ejac || []) }); // zapis sprzed edytowalnych list
+const oldLists = s => ({ place: merge(PLACES, s.places || []), ejac: merge(EJAC, s.ejac || []), fore: [...FORE] }); // zapis sprzed edytowalnych list
+// Uzupełnia wpisy ze starszych wersji: miejsce było pojedynczym tekstem, gry wstępnej i inicjatora nie było.
+const fixEntry = e => Object.assign(e, { place: Array.isArray(e.place) ? e.place : e.place ? [e.place] : [], fore: e.fore ?? [], init: e.init ?? "", gear: e.gear ?? [], part: e.part ?? "" });
 const emptyState = () => ({ entries: [], favs: [], custom: [], lists: oldLists({}), edits: {}, hidden: [], icons: {}, look: validLook(), gadgets: GADGETS.map(([id, name]) => ({ id, name })) });
 let state = emptyState();
 const openDb = () => new Promise((ok, no) => {
@@ -57,7 +62,7 @@ async function load() {
   db = await openDb();
   await new Promise((ok, no) => {
     const t = db.transaction(["kv", "img"]);
-    t.objectStore("kv").get("state").onsuccess = e => { if (e.target.result) { state = { ...state, ...e.target.result }; if (!e.target.result.lists) state.lists = oldLists(state); state.entries.forEach(x => { x.gear ??= []; }); } };
+    t.objectStore("kv").get("state").onsuccess = e => { if (e.target.result) { state = { ...state, ...e.target.result }; if (!e.target.result.lists) state.lists = oldLists(state); state.lists.fore ??= [...FORE]; state.entries.forEach(fixEntry); } };
     t.objectStore("kv").get("draft").onsuccess = e => { savedDraft = e.target.result || null; };
     t.objectStore("kv").get("lock").onsuccess = e => { lock = e.target.result || null; };
     t.objectStore("img").openCursor().onsuccess = e => { const c = e.target.result; if (c) { images[c.key] = c.value; c.continue(); } };
@@ -188,8 +193,9 @@ const banner = () => PREVIEW ? `<div class="card"><strong>Wersja próbna</strong
 
 /* ---------- kalendarz ---------- */
 function entryCard(e) {
-  return `<button class="card" data-act="edit" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place || "Bez miejsca")}</strong>${e.rating ? `<span class="score">${RATINGS[e.rating - 1][0]} ${e.rating}/10</span>` : ""}</div>
+  return `<button class="card" data-act="edit" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place.join(", ") || "Bez miejsca")}</strong>${e.rating ? `<span class="score">${RATINGS[e.rating - 1][0]} ${e.rating}/10</span>` : ""}</div>
   <div class="mut">${[e.part, e.dur && dur(e.dur), e.ejac.join(", ")].filter(Boolean).map(esc).join(" · ")}</div>
+  ${e.init ? `<div class="mut">Inicjatywa: ${esc(e.init.toLowerCase())}</div>` : ""}${e.fore.length ? `<div class="mut">Gra wstępna: ${esc(e.fore.join(", ").toLowerCase())}</div>` : ""}
   ${e.pos.length ? `<div class="mini">${e.pos.map(posById).map(p => `<div>${picture(p)}<span>${esc(p.name)}</span></div>`).join("")}</div>` : ""}${e.gear.length ? `<div class="mini tiny">${e.gear.map(gadgetById).map(g => `<div>${picture(g)}<span>${esc(g.name)}</span></div>`).join("")}</div>` : ""}${e.note ? `<p class="mut">${esc(e.note)}</p>` : ""}</button>`;
 }
 function calView() {
@@ -247,8 +253,10 @@ function statsView() {
   <h2>Kategorie pozycji</h2>${bars(tally(used.map(id => catName(posById(id).cat))))}
   <h2>Gadżety</h2>${bars(tally(es.flatMap(e => e.gear)).map(([id, n]) => [gadgetById(id).name, n]))}
   <h2>Miejsce ejakulacji</h2>${bars(tally(es.flatMap(e => e.ejac)))}
+  <h2>Gra wstępna</h2>${bars(tally(es.flatMap(e => e.fore)))}
+  <h2>Kto zainicjował</h2>${bars(tally(es.map(e => e.init).filter(Boolean)))}
   <h2>Pora dnia</h2>${bars(PARTS.map(v => [v, es.filter(e => e.part === v).length]).filter(x => x[1]))}
-  <h2>Gdzie</h2>${bars(tally(es.map(e => e.place).filter(Boolean)))}`;
+  <h2>Gdzie</h2>${bars(tally(es.flatMap(e => e.place)))}`;
 }
 
 /* ---------- losowanie ---------- */
@@ -303,7 +311,7 @@ const setView = () => `<h1>Dane</h1><div class="card"><strong>Wszystko jest tylk
 <p class="mut">Kopię możesz zaszyfrować hasłem. Na nowym telefonie zainstaluj aplikację i wybierz „Wczytaj kopię”.</p>
 <h2>Wygląd</h2><div class="seg">${MODES.map(([v, n]) => `<button data-act="mode" data-v="${v}" aria-pressed="${state.look.mode === v}">${n}</button>`).join("")}</div>
 <div class="themes">${COLORS.map(([v, n]) => `<button data-act="color" data-v="${v}" aria-pressed="${state.look.color === v}"><i class="sw-${v}"></i>${n}</button>`).join("")}</div>
-<h2>Edytuj kafelki</h2><p class="mut">Zdjęcia, nazwy i usuwanie.</p><div class="opts">${[["opts", "place", "Miejsca", state.lists.place.length], ["opts", "ejac", "Miejsca ejakulacji", state.lists.ejac.length], ["gears", "", "Gadżety", state.gadgets.filter(g => !g.off).length]].map(([a, v, n, k]) => `<button data-act="${a}" data-v="${v}"><span style="flex:1">${n}</span><span class="mut">${k} ›</span></button>`).join("")}</div>
+<h2>Edytuj kafelki</h2><p class="mut">Zdjęcia, nazwy i usuwanie.</p><div class="opts">${[["opts", "place", "Miejsca", state.lists.place.length], ["opts", "fore", "Gra wstępna", state.lists.fore.length], ["opts", "ejac", "Miejsca ejakulacji", state.lists.ejac.length], ["gears", "", "Gadżety", state.gadgets.filter(g => !g.off).length]].map(([a, v, n, k]) => `<button data-act="${a}" data-v="${v}"><span style="flex:1">${n}</span><span class="mut">${k} ›</span></button>`).join("")}</div>
 <h2>Blokada PIN</h2><p class="mut">${lock ? "Włączona. Aplikacja pyta o PIN po uruchomieniu i po 30 sekundach w tle." : "Wyłączona. Każdy, kto odblokuje telefon, może otworzyć aplikację."} PIN-u nie da się odzyskać, można tylko usunąć dane i wczytać kopię.${lock ? "" : " Po włączeniu PIN-u możesz dodać Face ID."}</p>
 <div class="stack" style="margin-bottom:28px">${lock ? `${PREVIEW ? `<p class="mut">Face ID działa tylko w aplikacji zainstalowanej na iPhonie.</p>` : lock.bio ? `<button class="btn sec" data-act="biooff">Wyłącz Face ID</button>` : `<button class="btn" data-act="bioon">Włącz Face ID</button>`}<button class="btn sec" data-act="pinchange">Zmień PIN</button><button class="btn txt" data-act="pinoff">Wyłącz blokadę</button>` : `<button class="btn sec" data-act="pinon">Włącz blokadę PIN</button>`}</div>
 <h2>Kopia zapasowa</h2><div class="stack">${PREVIEW ? `<p class="mut">Zapis kopii do pliku działa w wersji zainstalowanej, nie w podglądzie.</p>` : `<button class="btn" data-act="export">Zapisz kopię</button>`}<label class="btn sec">Wczytaj kopię<input id="import" type="file" hidden></label><button class="btn txt" data-act="wipe">Usuń wszystkie dane</button></div>`;
@@ -338,15 +346,15 @@ function answer(v) { $("#ask").hidden = true; settle?.(v); settle = null; }
 let draft, original;
 const chipSet = (key, list, sel) => `<div class="chips">${list.map(v => `<button class="chip" data-act="${key}" data-v="${esc(v)}" aria-pressed="${sel.includes(v)}">${pic(key + ":" + v)}${esc(v)}</button>`).join("")}<button class="chip" data-act="newopt" data-v="${key}">+ Własne</button></div>`;
 // Małe zdjęcie opcji: obrazek, emoji (state.icons) albo puste miejsce z inicjałem. Klucz: "place:Salon" / "ejac:W ustach".
-const optName = k => k.slice(k.indexOf(":") + 1), NO_EJAC = "ejac:Bez ejakulacji";
+const optName = k => k.slice(k.indexOf(":") + 1), isFixed = (key, name) => NONE[key] === name;
 const pic = k => images[k] ? `<img class="pic" src="${esc(images[k])}" alt="">` : `<span class="pic ${state.icons[k] ? "" : "none"}" aria-hidden="true">${esc(state.icons[k] || [...optName(k)][0])}</span>`;
-const LISTS = { place: "Miejsca", ejac: "Miejsca ejakulacji" };
+const LISTS = { place: "Miejsca", ejac: "Miejsca ejakulacji", fore: "Gra wstępna" }, NEW_TITLE = { place: "Nowe miejsce", ejac: "Nowe miejsce ejakulacji", fore: "Nowa czynność" };
 const row = (action, v, thumb, name, del) => `<div class="optrow"><button data-act="${action}" data-v="${esc(v)}">${thumb}${esc(name)}</button>${del ? `<button class="bin" data-act="${del}" data-v="${esc(v)}" aria-label="Usuń: ${esc(name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10 11v5M14 11v5"/></svg></button>` : ""}</div>`;
-const optsHtml = key => `${head(LISTS[key], "", "Gotowe")}<div><p class="mut">Dotknij nazwy, aby ją zmienić lub dodać zdjęcie. Kosz usuwa z listy.</p><div class="opts">${state.lists[key].map(v => row("editopt", key + ":" + v, pic(key + ":" + v), v, key + ":" + v !== NO_EJAC && "binopt")).join("")}</div><div class="stack"><button class="btn sec" data-act="newopt" data-v="${key}">Dodaj własne</button></div></div>`;
+const optsHtml = key => `${head(LISTS[key], "", "Gotowe")}<div><p class="mut">Dotknij nazwy, aby ją zmienić lub dodać zdjęcie. Kosz usuwa z listy.</p><div class="opts">${state.lists[key].map(v => row("editopt", key + ":" + v, pic(key + ":" + v), v, !isFixed(key, v) && "binopt")).join("")}</div><div class="stack"><button class="btn sec" data-act="newopt" data-v="${key}">Dodaj własne</button></div></div>`;
 let optForm;
 function openOpt(key, name) {
   const k = key + ":" + name; optForm = { key, old: name, name, img: name && images[k] || "", emoji: name && state.icons[k] || "" };
-  openSheet({ html: () => { const o = optForm, fixed = o.key + ":" + o.old === NO_EJAC; return `${head(o.old || (o.key === "place" ? "Nowe miejsce" : "Nowe miejsce ejakulacji"), `<button data-act="saveopt">Zapisz</button>`)}<div>${o.img ? `<img class="shot small" src="${esc(o.img)}" alt="">` : ""}${fixed ? "" : `<h2>Nazwa</h2><input id="o-name" maxlength="60" aria-label="Nazwa" value="${esc(o.name)}">`}<h2>Małe zdjęcie</h2><div class="stack" style="margin:0"><label class="btn sec">${o.img ? "Zmień zdjęcie" : "Dodaj zdjęcie"}<input id="o-file" type="file" accept="image/*" hidden></label>${o.img ? `<button class="btn txt" data-act="optnoimg">Usuń zdjęcie</button>` : `<input id="o-emoji" maxlength="20" placeholder="Albo wstaw jedno emoji" aria-label="Emoji" value="${esc(o.emoji)}">`}</div><div class="stack"><button class="btn" data-act="saveopt">Zapisz</button>${o.old && !fixed ? `<button class="btn txt" data-act="delopt">Usuń z listy</button>` : ""}</div></div>`; } });
+  openSheet({ html: () => { const o = optForm, fixed = isFixed(o.key, o.old); return `${head(o.old || NEW_TITLE[o.key], `<button data-act="saveopt">Zapisz</button>`)}<div>${o.img ? `<img class="shot small" src="${esc(o.img)}" alt="">` : ""}${fixed ? "" : `<h2>Nazwa</h2><input id="o-name" maxlength="60" aria-label="Nazwa" value="${esc(o.name)}">`}<h2>Małe zdjęcie</h2><div class="stack" style="margin:0"><label class="btn sec">${o.img ? "Zmień zdjęcie" : "Dodaj zdjęcie"}<input id="o-file" type="file" accept="image/*" hidden></label>${o.img ? `<button class="btn txt" data-act="optnoimg">Usuń zdjęcie</button>` : `<input id="o-emoji" maxlength="20" placeholder="Albo wstaw jedno emoji" aria-label="Emoji" value="${esc(o.emoji)}">`}</div><div class="stack"><button class="btn" data-act="saveopt">Zapisz</button>${o.old && !fixed ? `<button class="btn txt" data-act="delopt">Usuń z listy</button>` : ""}</div></div>`; } });
 }
 const formOpen = () => sheets.some(s => s.form);
 const union = (a, b) => [...new Set([...a, ...b])];
@@ -354,16 +362,18 @@ const formHtml = () => `${head(draft.id ? "Wpis" : "Nowy wpis", `<button data-ac
 <h2>Dzień</h2><div class="chips" style="margin-bottom:10px">${[["Dziś", 0], ["Wczoraj", 1], ["Przedwczoraj", 2]].map(([n, k]) => `<button class="chip" data-act="date" data-v="${ago(k)}" aria-pressed="${draft.date === ago(k)}">${n}</button>`).join("")}</div><input id="f-date" type="date" aria-label="Dzień" max="${todayIso()}" value="${draft.date}">
 <h2>Pora dnia</h2><div class="chips">${PARTS.map(v => `<button class="chip" data-act="part" data-v="${v}" aria-pressed="${draft.part === v}">${v}</button>`).join("")}</div>
 <h2>Czas trwania <span id="dur-now" class="score">${draft.dur ? dur(draft.dur) : ""}</span></h2><div class="chips" style="margin-bottom:10px">${DURATIONS.map(d => `<button class="chip" data-act="dur" data-v="${d}" aria-pressed="${draft.dur === d}">${d} min</button>`).join("")}</div><input id="f-dur" type="number" inputmode="numeric" min="1" max="1440" placeholder="Inny czas w minutach" aria-label="Czas w minutach" value="${draft.dur || ""}">
-<h2>Gdzie</h2>${chipSet("place", union(state.lists.place, draft.place ? [draft.place] : []), [draft.place])}
+<h2>Gdzie</h2>${chipSet("place", union(state.lists.place, draft.place), draft.place)}
+<h2>Kto zainicjował</h2><div class="chips">${INITS.map(v => `<button class="chip" data-act="init" data-v="${v}" aria-pressed="${draft.init === v}">${v}</button>`).join("")}</div>
+<h2>Gra wstępna</h2>${chipSet("fore", union(state.lists.fore, draft.fore), draft.fore)}
 <h2>Pozycje</h2>${draft.pos.length ? `<div class="plist" style="margin-bottom:10px">${draft.pos.map(id => { const p = posById(id); return `<div class="pos"><button data-act="detail" data-v="${esc(id)}">${picture(p)}<span><b>${esc(p.name)}</b></span></button><button class="x" data-act="unpick" data-v="${esc(id)}" aria-label="Usuń: ${esc(p.name)}">×</button></div>`; }).join("")}</div>` : ""}<button class="btn sec" data-act="picker">${draft.pos.length ? "Dodaj kolejne pozycje" : "Wybierz pozycje"}</button>
 <h2>Gadżety</h2>${gearPick()}
 <h2>Miejsce ejakulacji</h2>${chipSet("ejac", union(state.lists.ejac, draft.ejac), draft.ejac)}
 <h2>Ocena <span class="score">${draft.rating ? draft.rating + "/10" : ""}</span></h2><div class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-act="rate" data-v="${i + 1}" class="${i < draft.rating ? "on" : ""}" aria-label="${i + 1} na 10: ${RATINGS[i][1]}">${STAR}</button>`).join("")}</div><p class="verdict" role="status">${draft.rating ? `<span aria-hidden="true">${RATINGS[draft.rating - 1][0]}</span> ${RATINGS[draft.rating - 1][1]}` : ""}</p>
 <h2>Notatka</h2><textarea id="f-note" aria-label="Notatka" placeholder="Opcjonalnie">${esc(draft.note)}</textarea>
 <div class="stack"><button class="btn" data-act="save">Zapisz</button>${draft.id ? `<button class="btn txt" data-act="del">Usuń wpis</button>` : ""}</div></div>`;
-const blank = (date, min = null) => ({ id: "", date, part: "", place: "", pos: date === todayIso() && todayPick() ? [todayPick()] : [], ejac: [], gear: [], dur: min, rating: 0, note: "" });
+const blank = (date, min = null) => ({ id: "", date, part: "", place: [], init: "", fore: [], pos: date === todayIso() && todayPick() ? [todayPick()] : [], ejac: [], gear: [], dur: min, rating: 0, note: "" });
 // fresh = false: szkic po stoperze lub przywrócony, zamknięcie zawsze pyta o potwierdzenie
-function openForm(e, fresh = true) { draft = structuredClone(e); draft.gear ??= []; original = fresh ? JSON.stringify(draft) : ""; openSheet({ form: true, html: formHtml }); }
+function openForm(e, fresh = true) { draft = fixEntry(structuredClone(e)); original = fresh ? JSON.stringify(draft) : ""; openSheet({ form: true, html: formHtml }); }
 const pickHtml = () => `${head("Pozycje", `<span class="mut">${draft.pos.length} wybrane</span>`, "Gotowe")}<div>${posFilters()}<div id="grid">${posGrid(draft.pos)}</div></div>`;
 const picking = () => sheets.some(s => s.picker);
 function detailHtml(id) {
@@ -402,7 +412,7 @@ function shift(yk, mk, by) { const d = new Date(ui[yk], ui[mk] + by, 1); ui[yk] 
 let saving = false, ready = false; // ready: wszystkie dane i obrazki wczytane z bazy
 // Zwracają true, gdy użytkownik potwierdził i element został usunięty.
 async function removeOpt(key, old) {
-  const k = key + ":" + old, used = state.entries.some(e => key === "place" ? e.place === old : e.ejac.includes(old));
+  const k = key + ":" + old, used = state.entries.some(e => e[key].includes(old));
   if (!await ask(`Usunąć „${old}” z listy?${used ? " Nazwa zostanie w dotychczasowych wpisach." : ""}`, "Usuń")) return;
   if (!await commit(s => { s.lists[key] = s.lists[key].filter(x => x !== old); delete s.icons[k]; })) return;
   write((kv, im) => im.delete(k)).catch(() => {}); delete images[k]; toast("Usunięto"); return true;
@@ -448,6 +458,7 @@ async function eraseAll() {
   try { await write((k, im) => { k.clear(); im.clear(); }); } catch { toast("Nie udało się usunąć danych."); return false; }
   state = emptyState(); images = {}; game = null; lock = null; toast("Usunięto dane"); return true;
 }
+function pickOption(key, v) { const none = NONE[key]; draft[key] = toggle(draft[key].filter(x => v === none ? x === v : x !== none), v); draw(); }
 const acts = {
   tab: v => { ui.tab = v; ui.q = ""; ui.open = []; render(); scrollTo(0, 0); },
   month: v => { shift("y", "m", +v); render(); },
@@ -469,8 +480,10 @@ const acts = {
   edit: v => openForm(state.entries.find(e => e.id === v)),
   close: async () => { if (sheets.at(-1).form) { if (JSON.stringify(draft) !== original && !await ask("Odrzucić niezapisane zmiany?", "Odrzuć")) return; dropDraft(); } if (sheets.at(-1).bulk) { if (!await ask(`Nieprzypisane obrazki: ${queue.length}. Zakończyć? Przypisane już są zapisane.`, "Zakończ")) return; queue = []; } sheets.at(-1).onclose?.(); closeSheet(); },
   part: v => { draft.part = draft.part === v ? "" : v; draw(); },
-  place: v => { draft.place = draft.place === v ? "" : v; draw(); },
-  ejac: v => { draft.ejac = v === "Bez ejakulacji" ? toggle(draft.ejac.filter(x => x === v), v) : toggle(draft.ejac.filter(x => x !== "Bez ejakulacji"), v); draw(); },
+  place: v => pickOption("place", v),
+  fore: v => pickOption("fore", v),
+  init: v => { draft.init = draft.init === v ? "" : v; draw(); },
+  ejac: v => pickOption("ejac", v),
   dur: v => { draft.dur = draft.dur === +v ? null : +v; draw(); },
   rate: v => { draft.rating = draft.rating === +v ? 0 : +v; draw(); },
   unpick: v => { draft.pos = toggle(draft.pos, v); draw(); },
@@ -486,13 +499,13 @@ const acts = {
     const emoji = img || !t ? "" : window.Intl?.Segmenter ? [...new Intl.Segmenter("pl").segment(t)][0].segment : [...t][0];
     const from = key + ":" + old, to = key + ":" + name, next = structuredClone(state), l = next.lists[key];
     if (old) l[l.indexOf(old)] = name; else l.push(name);
-    if (old && old !== name) next.entries.forEach(e => { if (key === "place") { if (e.place === old) e.place = name; } else e.ejac = merge(e.ejac.map(x => x === old ? name : x), []); });
+    if (old && old !== name) next.entries.forEach(e => { e[key] = merge(e[key].map(x => x === old ? name : x), []); });
     delete next.icons[from]; if (emoji) next.icons[to] = emoji; else delete next.icons[to];
     saving = true;
     try { await write((kv, im) => { kv.put(next, "state"); im.delete(from); if (img) im.put(img, to); else im.delete(to); }); }
     catch { toast("Nie udało się zapisać."); return; } finally { saving = false; }
     state = next; delete images[from]; if (img) images[to] = img; else delete images[to];
-    if (!old && formOpen()) { if (key === "place") draft.place = name; else draft.ejac = [...draft.ejac.filter(x => x !== optName(NO_EJAC)), name]; keepDraft(); }
+    if (!old && formOpen()) { draft[key] = [...draft[key].filter(x => x !== NONE[key]), name]; keepDraft(); }
     closeSheet(); toast("Zapisano");
   },
   delopt: async () => { if (await removeOpt(optForm.key, optForm.old)) closeSheet(); },
@@ -602,7 +615,7 @@ const acts = {
   },
   wipe: async () => { if (await ask("Usunąć wszystkie wpisy, ustawienia, obrazki i PIN? Tego nie da się cofnąć.", "Usuń wszystko") && await eraseAll()) render(); }
 };
-document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled || !ready) return; acts[b.dataset.act](b.dataset.v); if (["part","place","ejac","dur","rate","unpick","gear","date"].includes(b.dataset.act)) keepDraft(); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled || !ready) return; acts[b.dataset.act](b.dataset.v); if (["part","fore","init","place","ejac","dur","rate","unpick","gear","date"].includes(b.dataset.act)) keepDraft(); });
 document.addEventListener("input", e => {
   const { id, value } = e.target;
   if (id === "q") { ui.q = value; drawGrid(); }
@@ -639,14 +652,14 @@ function readBackup(b) {
   const strs = a => (Array.isArray(a) ? a : []).filter(x => typeof x === "string"), s = b.state;
   const entries = s.entries.map(e => {
     if (!/^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(e.date)) throw 0;
-    return { id: String(e.id || uid()), date: e.date, part: PARTS.includes(e.part) ? e.part : "", place: String(e.place || ""), pos: strs(e.pos), ejac: strs(e.ejac), gear: strs(e.gear), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || "") };
+    return { id: String(e.id || uid()), date: e.date, part: PARTS.includes(e.part) ? e.part : "", place: typeof e.place === "string" ? (e.place ? [e.place] : []) : strs(e.place), init: INITS.includes(e.init) ? e.init : "", fore: strs(e.fore), pos: strs(e.pos), ejac: strs(e.ejac), gear: strs(e.gear), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || "") };
   });
   const custom = (s.custom || []).map(p => ({ id: String(p.id), name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }));
   const edits = Object.fromEntries(Object.entries(s.edits || {}).filter(([k, p]) => p?.name && BASE_POSITIONS.some(b => b.id === k)).map(([k, p]) => [k, { name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }]));
   const gadgets = Array.isArray(s.gadgets) ? s.gadgets.filter(g => g?.id && g.name).map(g => ({ id: String(g.id), name: String(g.name), ...(g.off ? { off: true } : {}) })) : emptyState().gadgets;
   const icons = Object.fromEntries(Object.entries(s.icons || {}).filter(([, v]) => typeof v === "string" && v).map(([k, v]) => [k, v.slice(0, 20)]));
   const pics = Object.fromEntries(Object.entries(b.images || {}).filter(([, v]) => typeof v === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v)));
-  return { next: { entries, favs: strs(s.favs), custom, lists: s.lists ? { place: merge(strs(s.lists.place), []), ejac: merge(strs(s.lists.ejac), []) } : oldLists({ places: strs(s.places), ejac: strs(s.ejac) }), edits, hidden: strs(s.hidden), gadgets, icons, look: validLook(s.look) }, pics };
+  return { next: { entries, favs: strs(s.favs), custom, lists: s.lists ? { place: merge(strs(s.lists.place), []), ejac: merge(strs(s.lists.ejac), []), fore: s.lists.fore ? merge(strs(s.lists.fore), []) : [...FORE] } : oldLists({ places: strs(s.places), ejac: strs(s.ejac) }), edits, hidden: strs(s.hidden), gadgets, icons, look: validLook(s.look) }, pics };
 }
 $("#view").innerHTML = `<p class="mut" role="status">Wczytuję dane…</p>`;
 load().catch(e => { if (!PREVIEW) throw e; db = null; }).then(() => { ready = true; applyLook(state.look); lockNow(); render(); if (savedDraft) openForm(savedDraft, false); navigator.storage?.persist?.().catch(() => {}); })
