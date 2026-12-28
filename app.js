@@ -284,6 +284,7 @@ function statsView() {
   const atEnd = span === "month" ? prefix >= t.slice(0, 7) : sy >= +t.slice(0, 4);
   return `<h1>Statystyki</h1><div class="seg">${[["month","Miesiąc"],["year","Rok"],["all","Wszystko"]].map(([v, n]) => `<button data-act="span" data-v="${v}" aria-pressed="${v === span}">${n}</button>`).join("")}</div>
   ${span === "all" ? "" : `<div class="row" style="margin-bottom:12px"><button class="icon" data-act="period" data-v="-1" aria-label="Poprzedni okres">‹</button><strong>${span === "month" ? MONTHS[sm] + " " : ""}${sy}</strong><button class="icon" data-act="period" data-v="1" aria-label="Następny okres" ${atEnd ? "disabled" : ""}>›</button></div>`}
+  <button class="card cmpbtn" data-act="compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M10 20V8M15 20v-9M20 20V4"/></svg><span><strong>Porównaj</strong><span class="mut">Rok do roku, miesiąc do miesiąca</span></span><i aria-hidden="true">›</i></button>
   <div class="kpi"><div class="card hero"><strong>${es.length}</strong><span class="mut">seks</span></div>
   <div class="card hero alone"><strong>${solos}</strong><span class="mut">masturbacja</span></div>
   <div class="card"><strong>${ds.length ? dur(ds.reduce((a, b) => a + b, 0)) : "–"}</strong><span class="mut">łączny czas</span></div>
@@ -509,6 +510,7 @@ async function eraseAll() {
 }
 function pickOption(key, v) { if (key === "ejac") { draft.ejac = draft.ejac.length === 1 && draft.ejac[0] === v ? [] : [v]; return draw(); } const none = NONE[key]; draft[key] = toggle(draft[key].filter(x => v === none ? x === v : x !== none), v); draw(); }
 const acts = {
+  ...cmpActs,
   tab: v => { ui.tab = v; ui.q = ""; ui.open = []; render(); scrollTo(0, 0); },
   month: v => { shift("y", "m", +v); render(); },
   span: v => { ui.span = v; render(); },
@@ -686,6 +688,7 @@ document.addEventListener("input", e => {
   if (id === "f-dur") { draft.dur = value === "" ? null : +value; $("#dur-now").innerHTML = draft.dur > 0 ? dur(draft.dur) : hint(0, "wymagane"); e.target.closest(".sheet").querySelectorAll('[data-act="dur"]').forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === draft.dur)); }
 });
 document.addEventListener("change", async e => {
+  if (e.target.dataset.cmp) return cmpChange(e.target.dataset.cmp, e.target.value);
   if (/^f-/.test(e.target.id)) { keepDraft(); if (e.target.id === "f-date") draw(); return; }
   const f = e.target.files?.[0]; if (!f) return;
   if (e.target.dataset.img) {
