@@ -179,7 +179,7 @@ const catName = c => c === "wlasne" ? "Własne" : CATEGORIES.find(x => x[0] === 
 const tally = list => { const m = new Map(); list.forEach(x => m.set(x, (m.get(x) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]); };
 const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const now = new Date();
-const ui = { tab: "home", y: now.getFullYear(), m: now.getMonth(), day: todayIso(), span: "month", sy: now.getFullYear(), sm: now.getMonth(), q: "", open: [] };
+const ui = { tab: "home", y: now.getFullYear(), m: now.getMonth(), day: todayIso(), span: "month", sy: now.getFullYear(), sm: now.getMonth(), q: "", open: [], more: [] };
 const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
 
 /* ---------- start ---------- */
@@ -226,10 +226,37 @@ function calView() {
 }
 
 /* ---------- statystyki ---------- */
-function bars(rows, label = times) {
-  if (!rows.length) return `<p class="mut">Brak danych w tym okresie.</p>`;
-  const max = Math.max(...rows.map(r => r[1]));
-  return `<div class="card"><ul class="bars">${rows.map(([n, v, extra]) => `<li><div class="row"><span>${esc(n)}</span><span>${extra || label(v)}</span></div><u style="width:${v / max * 100}%"></u></li>`).join("")}</ul></div>`;
+// Listy pokazują trzy pierwsze pozycje, reszta rozwija się po dotknięciu karty.
+function bars(key, rows, none = "Brak danych w tym okresie.") {
+  if (!rows.length) return `<p class="mut">${none}</p>`;
+  const max = Math.max(...rows.map(r => r[1])), extra = rows.length - 3, open = ui.more.includes(key);
+  return `<div class="card" ${extra > 0 ? `data-act="more" data-v="${key}"` : ""}><ul class="bars">${(open ? rows : rows.slice(0, 3)).map(([n, v, text]) => `<li><div class="row"><span>${esc(n)}</span><span>${text || times(v)}</span></div><u style="width:${v / max * 100}%"></u></li>`).join("")}</ul>${extra > 0 ? `<button class="fold morebtn" data-act="more" data-v="${key}" aria-expanded="${open}"><span>${open ? "Zwiń" : `Pokaż pozostałe (${extra})`}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>` : ""}</div>`;
+}
+/* Rekordy liczone ze wszystkich wpisów. Przerwa: dni od jednego seksu do następnego, a od ostatniego do dziś. */
+const dayNo = d => Date.UTC(+d.slice(0, 4), d.slice(5, 7) - 1, +d.slice(8)) / 864e5, daysTxt = n => n === 1 ? "dzień" : "dni";
+const range = (a, b) => a === b ? niceDate(a) : a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${niceDate(b)}` : `${niceDate(a)} – ${niceDate(b)}`;
+function records() {
+  const days = [...new Set(state.entries.filter(e => !e.solo).map(e => e.date))].sort(), today = todayIso(), last = days.at(-1);
+  let gap = { n: 0 }, run = { n: 0 }, from = 0;
+  days.forEach((d, i) => {
+    const next = days[i + 1] || today, n = dayNo(next) - dayNo(d);
+    if (n > 1 && n >= gap.n || i === days.length - 1 && n > gap.n) gap = { n, a: d, b: next, now: !days[i + 1] };
+    if (i && dayNo(d) - dayNo(days[i - 1]) > 1) from = i;
+    if (i - from + 1 >= run.n) run = { n: i - from + 1, a: days[from], b: d };
+  });
+  const org = {}; state.entries.forEach(e => { const n = e.solo ? 1 : e.ejac.filter(x => x !== NONE.ejac).length; if (n) org[e.date] = (org[e.date] || 0) + n; });
+  const top = Object.entries(org).sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0], since = last ? dayNo(today) - dayNo(last) : 0;
+  return { gap, run, top, since, last };
+}
+function recordsHtml() {
+  const { gap, run, top, since, last } = records(), icon = e => `<i class="ico" aria-hidden="true">${e}</i>`;
+  if (!last && !top) return "";
+  const dots = (n, c) => `<div class="dots10 ${c}" aria-hidden="true">${"<i></i>".repeat(Math.min(n, 10))}</div>`;
+  return `<h2>Rekordy <small class="mut">od początku</small></h2><div class="recs">
+  <div class="card wide">${icon("⏳")}<div><span class="mut">Najdłuższa przerwa w seksie</span><strong>${gap.n ? `${gap.n} <small>${daysTxt(gap.n)}</small>` : "–"}</strong>${gap.n ? `<span class="mut">${gap.now ? `od ${niceDate(gap.a)}, nadal trwa` : range(gap.a, gap.b)}</span>` : ""}
+  ${last ? `<div class="meter" aria-hidden="true"><u style="width:${gap.n ? since / gap.n * 100 : 0}%"></u></div><span>${since ? `Od ostatniego seksu: <b>${since} ${daysTxt(since)}</b>` : "Ostatni seks: <b>dzisiaj</b>"}</span>` : ""}</div></div>
+  <div class="card">${icon("🔥")}<span class="mut">Najdłuższa passa seksu</span><strong>${run.n ? `${run.n} <small>${run.n === 1 ? "dzień" : "dni z rzędu"}</small>` : "–"}</strong>${run.n ? dots(run.n, "") + `<span class="mut">${range(run.a, run.b)}</span>` : ""}</div>
+  <div class="card">${icon("💦")}<span class="mut">Najwięcej orgazmów jednego dnia</span><strong>${top ? top[1] : "–"}</strong>${top ? dots(top[1], "") + `<span class="mut">${niceDate(top[0])}</span>` : ""}</div></div>`;
 }
 // Przy tej samej ocenie wygrywa nowszy wpis: późniejszy dzień, potem pora dnia, potem później dodany.
 function ranking(es) {
@@ -239,19 +266,13 @@ function ranking(es) {
   const item = (t, e) => `<h3>${t}</h3><div class="mut day">${niceDate(e.date)}</div>${entryCard(e)}`;
   return item("🏆 Najlepszy", best) + (worst.rating < best.rating ? item("👎 Najgorszy", worst) : `<p class="mut">Najgorszy pojawi się, gdy będą wpisy z różnymi ocenami.</p>`);
 }
-// Zwijana lista ulubionych, od najczęściej używanych w wybranym okresie.
-function favStats(used) {
-  if (!state.favs.length) return `<h2>Ulubione pozycje</h2><p class="mut">Oznacz pozycję sercem w zakładce Pozycje.</p>`;
-  const n = Object.fromEntries(tally(used)), l = state.favs.map(id => [posById(id), n[id] || 0]).sort((a, b) => b[1] - a[1] || a[0].name.localeCompare(b[0].name, "pl"));
-  return `<section class="group favs"><button class="fold" data-act="favlist" aria-expanded="${!!ui.favs}"><b>♥ Ulubione pozycje</b><span>${l.length}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${ui.favs ? `<div class="opts">${l.map(([p, k]) => `<button data-act="detail" data-v="${esc(p.id)}"><span>${esc(p.name)}</span><span class="mut">${times(k)}</span></button>`).join("")}</div>` : ""}</section>`;
-}
 function statsView() {
   const { span, sy, sm } = ui, prefix = span === "month" ? iso(sy, sm, 1).slice(0, 7) : span === "year" ? sy + "-" : "";
   const all = state.entries.filter(e => e.date.startsWith(prefix)), es = all.filter(e => !e.solo), solos = all.length - es.length; // wszystkie statystyki poza liczbą dotyczą tylko seksu
   const ds = es.filter(e => e.dur).map(e => e.dur), rs = es.filter(e => e.rating).map(e => e.rating);
   const used = es.flatMap(e => e.pos), name = ([id, n]) => [posById(id).name, n];
   const rated = tally(used).map(([id]) => { const r = es.filter(e => e.rating && e.pos.includes(id)).map(e => e.rating); return [posById(id).name, avg(r), r.length]; })
-    .filter(r => r[2]).sort((a, b) => b[1] - a[1] || b[2] - a[2]).slice(0, 5).map(r => [r[0], r[1], `★ ${dec(r[1])} · ${times(r[2])}`]);
+    .filter(r => r[2]).sort((a, b) => b[1] - a[1] || b[2] - a[2]).map(r => [r[0], r[1], `★ ${dec(r[1])} · ${times(r[2])}`]);
   let cols, on; const split = f => { const l = state.entries.filter(f), o = l.filter(e => e.solo).length; return [l.length - o, o]; };
   if (span === "all") {
     const ys = state.entries.map(e => +e.date.slice(0, 4)), last = Math.max(now.getFullYear(), ...ys), first = Math.max(Math.min(last, ...ys), last - 11);
@@ -270,16 +291,17 @@ function statsView() {
   <div class="card"><strong>${rs.length ? dec(avg(rs)) : "–"}</strong><span class="mut">średnia ocena na 10</span></div>
   <div class="card"><strong>${ds.length ? dur(Math.max(...ds)) : "–"}</strong><span class="mut">najdłużej</span></div></div>
   <h2>${span === "all" ? "Rok po roku" : `Miesiące ${sy}`}</h2><div class="card"><div class="cols">${cols.map(([l, v, o], i) => `<div class="${on(i) ? "on" : ""}" role="img" aria-label="${span === "all" ? l : MONTHS[i]}: seks ${v}, masturbacja ${o}"><span>${[[v, ""], [o, "alone"]].map(([n, c]) => `<span>${n ? `<b>${n}</b><u class="${c}" style="height:${n / max * 120}px"></u>` : ""}</span>`).join("")}</span><small>${l}</small></div>`).join("")}</div><p class="mut key legend"><i></i>Seks <i class="alone"></i>Masturbacja</p></div>
-  <h2>Najczęstsze pozycje</h2>${bars(tally(used).slice(0, 10).map(name))}
-  <h2>Najwyżej oceniane pozycje</h2>${bars(rated)}
-  ${favStats(used)}
-  <h2>Kategorie pozycji</h2>${bars(tally(used.map(id => catName(posById(id).cat))))}
-  <h2>Gadżety</h2>${bars(tally(es.flatMap(e => e.gear)).map(([id, n]) => [gadgetById(id).name, n]))}
-  <h2>Miejsce ejakulacji</h2>${bars(tally(es.flatMap(e => e.ejac)))}
-  <h2>Gra wstępna</h2>${bars(tally(es.flatMap(e => e.fore)))}
-  <h2>Kto zainicjował</h2>${bars(tally(es.map(e => e.init).filter(Boolean)))}
-  <h2>Pora dnia</h2>${bars(PARTS.map(v => [v, es.filter(e => e.part === v).length]).filter(x => x[1]))}
-  <h2>Gdzie</h2>${bars(tally(es.flatMap(e => e.place)))}
+  ${recordsHtml()}
+  <h2>Najczęstsze pozycje</h2>${bars("pos", tally(used).map(name))}
+  <h2>Najwyżej oceniane pozycje</h2>${bars("rated", rated)}
+  <h2>♥ Ulubione pozycje</h2>${bars("favs", tally(used.filter(id => state.favs.includes(id))).map(name), state.favs.length ? "Żadna ulubiona nie była użyta w tym okresie." : "Oznacz pozycję sercem w zakładce Pozycje.")}
+  <h2>Kategorie pozycji</h2>${bars("cat", tally(used.map(id => catName(posById(id).cat))))}
+  <h2>Gadżety</h2>${bars("gear", tally(es.flatMap(e => e.gear)).map(([id, n]) => [gadgetById(id).name, n]))}
+  <h2>Miejsce ejakulacji</h2>${bars("ejac", tally(es.flatMap(e => e.ejac)))}
+  <h2>Gra wstępna</h2>${bars("fore", tally(es.flatMap(e => e.fore)))}
+  <h2>Kto zainicjował</h2>${bars("init", tally(es.map(e => e.init).filter(Boolean)))}
+  <h2>Pora dnia</h2>${bars("part", PARTS.map(v => [v, es.filter(e => e.part === v).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]))}
+  <h2>Gdzie</h2>${bars("place", tally(es.flatMap(e => e.place)))}
   <h2>Ranking seksu</h2>${ranking(es)}`;
 }
 
@@ -401,7 +423,7 @@ const pickHtml = () => `${head("Pozycje", `<span class="mut">${draft.pos.length}
 function detailHtml(id) {
   const p = posById(id), es = state.entries.filter(e => e.pos.includes(id)), r = avg(es.filter(e => e.rating).map(e => e.rating)), fav = state.favs.includes(id);
   return `${head("Pozycja", "", "Zamknij")}<div><h1>${esc(label(p))}</h1><p class="mut">${esc(catName(p.cat))}</p><div class="big">${picture(p)}</div><p>${esc(p.desc)}</p>
-  <p><strong>${es.length ? times(es.length) : "Jeszcze nie próbowana"}</strong>${r ? ` · średnia ocena ${dec(r)}` : ""}</p>
+  ${es.length ? `<div class="kpi used"><div class="card"><strong>${times(es.length)}</strong><span class="mut">użyta, ostatnio ${niceDate(es.map(e => e.date).sort().at(-1))}</span></div><div class="card"><strong>${r ? `${RATINGS[Math.round(r) - 1][0]} ${dec(r)}` : "–"}</strong><span class="mut">${r ? "średnia ocena na 10" : "jeszcze bez oceny"}</span></div></div>` : `<p><strong>Jeszcze nie próbowana</strong></p>`}
   <div class="stack"><button class="btn" data-act="fav" data-v="${esc(id)}">${fav ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych"}</button><label class="btn sec">${images[id] ? "Zmień obrazek" : "Dodaj obrazek"}<input type="file" accept="image/*" data-img="${esc(id)}" hidden></label>
   <button class="btn sec" data-act="editpos" data-v="${esc(id)}">Edytuj nazwę, numer i opis</button>
   ${images[id] ? `<button class="btn txt" data-act="delimg" data-v="${esc(id)}">Usuń obrazek</button>` : ""}${state.hidden.includes(id) ? `<button class="btn" data-act="restore" data-v="${esc(id)}">Przywróć pozycję</button>` : `<button class="btn txt" data-act="delpos" data-v="${esc(id)}">Usuń pozycję</button>`}</div></div>`;
@@ -562,7 +584,7 @@ const acts = {
   delgear: async () => { if (await removeGear(gearForm.id)) closeSheet(); },
   bingear: async v => { if (await removeGear(v)) draw(); },
   picker: () => { ui.q = ""; ui.open = []; openSheet({ picker: true, html: pickHtml }); },
-  favlist: () => { ui.favs = !ui.favs; const y = scrollY; render(); scrollTo(0, y); $('[data-act="favlist"]').focus({ preventScroll: true }); },
+  more: v => { ui.more = toggle(ui.more, v); const y = scrollY; render(); scrollTo(0, y); $(`button[data-act="more"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
   fold: v => { if (ui.q.trim()) return; ui.open = toggle(ui.open, v); drawGrid(); (sheets.at(-1)?.el || document).querySelector(`[data-act="fold"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
   save: async () => {
     if (saving) return;
