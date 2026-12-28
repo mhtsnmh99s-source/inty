@@ -13,6 +13,7 @@ const INITS = ["On", "Ona", "Wspólnie"];
 const RATINGS = [["😤", "Beznadziejnie"], ["😞", "Bardzo słabo"], ["😕", "Słabo"], ["😐", "Tak sobie"], ["🙂", "W porządku"], ["😊", "Dobrze"], ["😏", "Bardzo dobrze"], ["😍", "Świetnie"], ["🤩", "Rewelacyjnie"], ["🔥", "Boski seks"]]; // oceny 1–10
 const DURATIONS = [10, 15, 20, 30, 45, 60, 90];
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.9 3.2 1.2-6.6L2.5 9.5l6.6-.9z"/></svg>';
+const SOLO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="5"/><path d="M2.500 22a9.500 8.500 0 0 1 19 0z"/></svg>';
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.500 2 12 2 8a5.200 5.200 0 0 1 10-2 5.200 5.200 0 0 1 10 2c0 4-3 7.500-10 13z"/></svg>';
 const pad = n => String(n).padStart(2, "0");
 const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
@@ -185,12 +186,12 @@ const standalone = navigator.standalone || matchMedia("(display-mode: standalone
 const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600); return `${h ? h + ":" : ""}${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`; };
 function homeView() {
   const t = state.timer, last = [...state.entries].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
-  const month = state.entries.filter(e => e.date.startsWith(todayIso().slice(0, 7))).length;
+  const month = state.entries.filter(e => !e.solo && e.date.startsWith(todayIso().slice(0, 7))).length;
   return `<section class="watch"><button class="dial ${t ? "run" : ""}" data-act="${t ? "stop" : "start"}"><span id="clock" role="timer">${t ? clock(Date.now() - t) : "00:00"}</span><strong>${t ? "Stop" : "Start"}</strong></button>
   <p class="mut">${t ? "Czas biegnie także po zamknięciu aplikacji." : "Stop zapisze czas i otworzy wpis do uzupełnienia."}</p>
   ${t ? `<button class="btn txt" data-act="cancel">Anuluj pomiar</button>` : `<button class="btn sec" data-act="manual">Dodaj wpis bez stopera</button>`}</section>
   ${todayPick() ? `<div class="card"><div class="row"><div><span class="mut">Wylosowana na dziś</span><br><strong>${esc(posById(todayPick()).name)}</strong></div><button class="chip" data-act="untake">Usuń</button></div></div>` : ""}
-  ${banner()}<div class="row"><h2>Ostatnie wpisy</h2><span class="mut">w tym miesiącu: ${month}</span></div>
+  ${banner()}<div class="row"><h2>Ostatnie wpisy</h2><span class="mut">seks w tym miesiącu: ${month}</span></div>
   ${last.map(e => `<p class="mut" style="margin:14px 0 -4px">${niceDate(e.date)}</p>${entryCard(e)}`).join("") || `<p class="mut">Nic tu jeszcze nie ma.</p>`}`;
 }
 setInterval(() => { const c = $("#clock"); if (c && state.timer) c.textContent = clock(Date.now() - state.timer); }, 500);
@@ -199,6 +200,7 @@ const banner = () => PREVIEW ? `<div class="card"><strong>Wersja próbna</strong
 
 /* ---------- kalendarz ---------- */
 function entryCard(e) {
+  if (e.solo) return `<button class="card solo" data-act="editsolo" data-v="${esc(e.id)}">${SOLO}<strong>Masturbacja</strong></button>`;
   return `<button class="card" data-act="edit" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place.join(", ") || "Bez miejsca")}</strong>${e.rating ? `<span class="score">${RATINGS[e.rating - 1][0]} ${e.rating}/10</span>` : ""}</div>
   <div class="mut">${[e.part, e.dur && dur(e.dur), e.ejac.join(", ")].filter(Boolean).map(esc).join(" · ")}</div>
   ${e.init ? `<div class="mut">Inicjatywa: ${esc(e.init.toLowerCase())}</div>` : ""}${e.fore.length ? `<div class="mut">Gra wstępna: ${esc(e.fore.join(", ").toLowerCase())}</div>` : ""}
@@ -206,18 +208,18 @@ function entryCard(e) {
 }
 function calView() {
   const { y, m } = ui, today = todayIso(), n = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() + 6) % 7;
-  const count = Object.fromEntries(tally(state.entries.map(e => e.date)));
-  const total = state.entries.filter(e => e.date.startsWith(iso(y, m, 1).slice(0, 7))).length;
+  const count = Object.fromEntries(tally(state.entries.filter(e => !e.solo).map(e => e.date))), solo = Object.fromEntries(tally(state.entries.filter(e => e.solo).map(e => e.date)));
+  const inMonth = state.entries.filter(e => e.date.startsWith(iso(y, m, 1).slice(0, 7))), solos = inMonth.filter(e => e.solo).length, total = inMonth.length - solos;
   let cells = ["pn","wt","śr","cz","pt","so","nd"].map(d => `<span>${d}</span>`).join("") + "<div></div>".repeat(lead);
   for (let d = 1; d <= n; d++) {
-    const k = iso(y, m, d), c = count[k] || 0;
-    cells += `<button data-act="day" data-v="${k}" class="${c ? "has " : ""}${k === today ? "today" : ""}" aria-pressed="${k === ui.day}" aria-label="${niceDate(k)}${c ? ", " + times(c) : ""}" ${k > today ? "disabled" : ""}>${d}${c ? `<i>${HEART}${c > 1 ? c : ""}</i>` : ""}</button>`;
+    const k = iso(y, m, d), c = count[k] || 0, o = solo[k] || 0;
+    cells += `<button data-act="day" data-v="${k}" class="${c ? "has " : o ? "alone " : ""}${k === today ? "today" : ""}" aria-pressed="${k === ui.day}" aria-label="${niceDate(k)}${c ? ", seks: " + c : ""}${o ? ", masturbacja: " + o : ""}" ${k > today ? "disabled" : ""}>${d}${c || o ? `<i${c && o ? ' class="two"' : ""}>${c ? HEART + (c > 1 ? c : "") : ""}${o ? SOLO + (o > 1 ? o : "") : ""}</i>` : ""}</button>`;
   }
   const list = state.entries.filter(e => e.date === ui.day);
   return `<div class="row"><button class="icon" data-act="month" data-v="-1" aria-label="Poprzedni miesiąc">‹</button>
-  <div style="text-align:center"><h1 style="margin:0;font-size:26px">${MONTHS[m]} ${y}</h1><span class="mut">${total ? times(total) : "brak wpisów"}</span></div>
+  <div style="text-align:center"><h1 style="margin:0;font-size:26px">${MONTHS[m]} ${y}</h1><span class="mut">${[total && "seks: " + total, solos && "masturbacja: " + solos].filter(Boolean).join(" · ") || "brak wpisów"}</span></div>
   <button class="icon" data-act="month" data-v="1" aria-label="Następny miesiąc">›</button></div>
-  <div class="cal">${cells}</div>${total ? `<p class="mut key">${HEART} Dzień z wpisem, liczba oznacza ile razy</p>` : ""}
+  <div class="cal">${cells}</div>${total || solos ? `<p class="mut key">${HEART} Seks ${SOLO} Masturbacja</p>` : ""}
   ${ui.day !== today || iso(y, m, 1).slice(0, 7) !== today.slice(0, 7) ? `<button class="chip" data-act="today">Wróć do dziś</button>` : ""}
   <h2>${niceDate(ui.day)}</h2>${list.map(entryCard).join("") || `<p class="mut">Nic tu jeszcze nie ma.</p>`}
   <button class="btn" data-act="new">Dodaj wpis</button>`;
@@ -239,28 +241,29 @@ function ranking(es) {
 }
 function statsView() {
   const { span, sy, sm } = ui, prefix = span === "month" ? iso(sy, sm, 1).slice(0, 7) : span === "year" ? sy + "-" : "";
-  const es = state.entries.filter(e => e.date.startsWith(prefix));
+  const all = state.entries.filter(e => e.date.startsWith(prefix)), es = all.filter(e => !e.solo), solos = all.length - es.length; // wszystkie statystyki poza liczbą dotyczą tylko seksu
   const ds = es.filter(e => e.dur).map(e => e.dur), rs = es.filter(e => e.rating).map(e => e.rating);
   const used = es.flatMap(e => e.pos), name = ([id, n]) => [posById(id).name, n];
   const rated = tally(used).map(([id]) => { const r = es.filter(e => e.rating && e.pos.includes(id)).map(e => e.rating); return [posById(id).name, avg(r), r.length]; })
     .filter(r => r[2]).sort((a, b) => b[1] - a[1] || b[2] - a[2]).slice(0, 5).map(r => [r[0], r[1], `★ ${dec(r[1])} · ${times(r[2])}`]);
-  let cols, on;
+  let cols, on; const split = f => { const l = state.entries.filter(f), o = l.filter(e => e.solo).length; return [l.length - o, o]; };
   if (span === "all") {
     const ys = state.entries.map(e => +e.date.slice(0, 4)), last = Math.max(now.getFullYear(), ...ys), first = Math.max(Math.min(last, ...ys), last - 11);
-    cols = Array.from({ length: last - first + 1 }, (_, i) => [first + i, state.entries.filter(e => +e.date.slice(0, 4) === first + i).length]); on = () => true;
+    cols = Array.from({ length: last - first + 1 }, (_, i) => [first + i, ...split(e => +e.date.slice(0, 4) === first + i)]); on = () => false;
   } else {
-    cols = MONTHS.map((_, i) => [i + 1, state.entries.filter(e => e.date.startsWith(iso(sy, i, 1).slice(0, 7))).length]); on = i => span === "year" || i === sm;
+    cols = MONTHS.map((_, i) => [i + 1, ...split(e => e.date.startsWith(iso(sy, i, 1).slice(0, 7)))]); on = i => span === "month" && i === sm;
   }
-  const max = Math.max(1, ...cols.map(c => c[1])), t = todayIso();
+  const max = Math.max(1, ...cols.map(c => c[1] + c[2])), t = todayIso();
   const atEnd = span === "month" ? prefix >= t.slice(0, 7) : sy >= +t.slice(0, 4);
   return `<h1>Statystyki</h1><div class="seg">${[["month","Miesiąc"],["year","Rok"],["all","Wszystko"]].map(([v, n]) => `<button data-act="span" data-v="${v}" aria-pressed="${v === span}">${n}</button>`).join("")}</div>
   ${span === "all" ? "" : `<div class="row" style="margin-bottom:12px"><button class="icon" data-act="period" data-v="-1" aria-label="Poprzedni okres">‹</button><strong>${span === "month" ? MONTHS[sm] + " " : ""}${sy}</strong><button class="icon" data-act="period" data-v="1" aria-label="Następny okres" ${atEnd ? "disabled" : ""}>›</button></div>`}
-  <div class="kpi"><div class="card hero"><strong>${es.length}</strong><span class="mut">${es.length === 1 ? "raz" : "razy"} w tym okresie</span></div>
+  <div class="kpi"><div class="card hero"><strong>${es.length}</strong><span class="mut">seks</span></div>
+  <div class="card hero alone"><strong>${solos}</strong><span class="mut">masturbacja</span></div>
   <div class="card"><strong>${ds.length ? dur(ds.reduce((a, b) => a + b, 0)) : "–"}</strong><span class="mut">łączny czas</span></div>
   <div class="card"><strong>${ds.length ? dur(avg(ds)) : "–"}</strong><span class="mut">średni czas</span></div>
   <div class="card"><strong>${rs.length ? dec(avg(rs)) : "–"}</strong><span class="mut">średnia ocena na 10</span></div>
   <div class="card"><strong>${ds.length ? dur(Math.max(...ds)) : "–"}</strong><span class="mut">najdłużej</span></div></div>
-  <h2>${span === "all" ? "Rok po roku" : `Miesiące ${sy}`}</h2><div class="card cols">${cols.map(([l, v], i) => `<div class="${on(i) ? "on" : ""}">${v || ""}<u style="height:${v / max * 110}px"></u><small>${l}</small></div>`).join("")}</div>
+  <h2>${span === "all" ? "Rok po roku" : `Miesiące ${sy}`}</h2><div class="card"><div class="cols">${cols.map(([l, v, o], i) => `<div class="${on(i) ? "on" : ""}" role="img" aria-label="${span === "all" ? l : MONTHS[i]}: seks ${v}, masturbacja ${o}">${v ? `<b>${v}</b>` : ""}${o ? `<b class="mut">+${o}</b>` : ""}${o ? `<u class="alone" style="height:${o / max * 100}px"></u>` : ""}${v ? `<u style="height:${v / max * 100}px"></u>` : ""}<small>${l}</small></div>`).join("")}</div><p class="mut key legend"><i></i>Seks <i class="alone"></i>Masturbacja</p></div>
   <h2>Najczęstsze pozycje</h2>${bars(tally(used).slice(0, 10).map(name))}
   <h2>Najwyżej oceniane pozycje</h2>${bars(rated)}
   <h2>Ulubione (oznaczone sercem)</h2>${state.favs.length ? `<div class="chips">${state.favs.map(id => `<button class="chip" data-act="detail" data-v="${esc(id)}">♥ ${esc(posById(id).name)} · ${times(used.filter(u => u === id).length)}</button>`).join("")}</div>` : `<p class="mut">Oznacz pozycję sercem w zakładce Pozycje.</p>`}
@@ -397,6 +400,10 @@ function detailHtml(id) {
   <button class="btn sec" data-act="editpos" data-v="${esc(id)}">Edytuj nazwę, numer i opis</button>
   ${images[id] ? `<button class="btn txt" data-act="delimg" data-v="${esc(id)}">Usuń obrazek</button>` : ""}${state.hidden.includes(id) ? `<button class="btn" data-act="restore" data-v="${esc(id)}">Przywróć pozycję</button>` : `<button class="btn txt" data-act="delpos" data-v="${esc(id)}">Usuń pozycję</button>`}</div></div>`;
 }
+const kindHtml = date => `${head("Nowy wpis")}<div><h2>${date === todayIso() ? "Dzisiaj" : niceDate(date)}</h2><div class="kinds"><button data-act="sex">${HEART}<strong>Seks</strong><span>Przejdź do szczegółów</span></button><button data-act="solo">${SOLO}<strong>Masturbacja</strong><span>Zapisz od razu</span></button></div></div>`;
+const openKind = date => openSheet({ date, html: () => kindHtml(date) });
+let soloForm;
+const soloHtml = () => `${head("Masturbacja", `<button data-act="savesolo">Zapisz</button>`)}<div><h2>Dzień</h2><input id="s-date" type="date" aria-label="Data" max="${todayIso()}" value="${esc(soloForm.date)}"><div class="stack"><button class="btn" data-act="savesolo">Zapisz</button><button class="btn txt" data-act="delsolo">Usuń wpis</button></div></div>`;
 let posForm;
 function openPosForm(id, img) {
   posForm = { id, img }; const p = id ? posById(id) : { name: "", desc: "", cat: "wlasne" };
@@ -486,10 +493,22 @@ const acts = {
     if (await commit(s => { delete s.timer; delete s.pick; s.entries.push(e); }, kv => kv.put(e, "draft"))) { ui.day = e.date; render(); openForm(e); toast(`Zapisano czas: ${dur(e.dur)}`); }
   },
   cancel: async () => { if (await ask("Anulować pomiar? Czas nie zostanie zapisany.", "Anuluj pomiar") && await commit(s => { delete s.timer; })) render(); },
-  manual: () => openForm(blank(todayIso())),
+  manual: () => openKind(todayIso()),
+  sex: () => { const { date } = sheets.at(-1); closeSheet(); openForm(blank(date)); },
+  solo: async () => {
+    if (saving) return; saving = true; const { date } = sheets.at(-1);
+    const ok = await commit(s => { s.entries.push({ ...blank(date), id: uid(), pos: [], solo: true }); }); saving = false;
+    if (ok) { ui.day = date; ui.y = +date.slice(0, 4); ui.m = +date.slice(5, 7) - 1; closeSheet(); toast("Zapisano masturbację"); }
+  },
+  editsolo: v => { const e = state.entries.find(e => e.id === v); soloForm = { id: v, date: e.date }; openSheet({ html: soloHtml }); },
+  savesolo: async () => {
+    const { id, date } = soloForm; if (!/^\d{4}-\d\d-\d\d$/.test(date) || date > todayIso()) return toast("Wybierz dzień, najpóźniej dzisiejszy.");
+    if (await commit(s => { s.entries.find(e => e.id === id).date = date; })) { ui.day = date; ui.y = +date.slice(0, 4); ui.m = +date.slice(5, 7) - 1; closeSheet(); toast("Zapisano"); }
+  },
+  delsolo: async () => { if (await ask("Usunąć ten wpis?", "Usuń wpis") && await commit(s => { s.entries = s.entries.filter(e => e.id !== soloForm.id); })) { closeSheet(); toast("Usunięto"); } },
   date: v => { draft.date = v; draw(); },
   yes: () => answer(true), no: () => answer(false),
-  new: () => openForm(blank(ui.day)),
+  new: () => openKind(ui.day),
   edit: v => openForm(state.entries.find(e => e.id === v)),
   close: async () => { if (sheets.at(-1).form) { if (JSON.stringify(draft) !== original && !await ask("Odrzucić niezapisane zmiany?", "Odrzuć")) return; dropDraft(); } if (sheets.at(-1).bulk) { if (!await ask(`Nieprzypisane obrazki: ${queue.length}. Zakończyć? Przypisane już są zapisane.`, "Zakończ")) return; queue = []; } sheets.at(-1).onclose?.(); closeSheet(); },
   part: v => { draft.part = draft.part === v ? "" : v; draw(); },
@@ -630,6 +649,7 @@ document.addEventListener("input", e => {
   if (id === "o-name") optForm.name = value;
   if (id === "g-name") gearForm.name = value;
   if (id === "f-date") draft.date = value;
+  if (id === "s-date") soloForm.date = value;
   if (id === "f-note") { draft.note = value; keepDraft(); }
   if (id === "f-dur") { draft.dur = value === "" ? null : +value; $("#dur-now").textContent = draft.dur > 0 ? dur(draft.dur) : ""; e.target.closest(".sheet").querySelectorAll('[data-act="dur"]').forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === draft.dur)); }
 });
@@ -658,7 +678,7 @@ function readBackup(b) {
   const strs = a => (Array.isArray(a) ? a : []).filter(x => typeof x === "string"), s = b.state;
   const entries = s.entries.map(e => {
     if (!/^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(e.date)) throw 0;
-    return { id: String(e.id || uid()), date: e.date, part: PARTS.includes(e.part) ? e.part : "", place: typeof e.place === "string" ? (e.place ? [e.place] : []) : strs(e.place), init: INITS.includes(e.init) ? e.init : "", fore: strs(e.fore), pos: strs(e.pos), ejac: strs(e.ejac), gear: strs(e.gear), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || "") };
+    return { id: String(e.id || uid()), date: e.date, part: PARTS.includes(e.part) ? e.part : "", place: typeof e.place === "string" ? (e.place ? [e.place] : []) : strs(e.place), init: INITS.includes(e.init) ? e.init : "", fore: strs(e.fore), pos: strs(e.pos), ejac: strs(e.ejac), gear: strs(e.gear), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || ""), ...(e.solo === true ? { solo: true } : {}) };
   });
   const custom = (s.custom || []).map(p => ({ id: String(p.id), name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }));
   const edits = Object.fromEntries(Object.entries(s.edits || {}).filter(([k, p]) => p?.name && BASE_POSITIONS.some(b => b.id === k)).map(([k, p]) => [k, { name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }]));
