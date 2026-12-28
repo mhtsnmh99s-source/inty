@@ -202,10 +202,22 @@ const banner = () => PREVIEW ? `<div class="card"><strong>Wersja próbna</strong
 /* ---------- kalendarz ---------- */
 function entryCard(e) {
   if (e.solo) return `<button class="card solo" data-act="editsolo" data-v="${esc(e.id)}">${SOLO}<strong>Masturbacja</strong></button>`;
-  return `<button class="card" data-act="edit" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place.join(", ") || "Bez miejsca")}</strong>${e.rating ? `<span class="score">${RATINGS[e.rating - 1][0]} ${e.rating}/10</span>` : ""}</div>
+  return `<button class="card" data-act="entry" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place.join(", ") || "Bez miejsca")}</strong>${e.rating ? `<span class="score">${RATINGS[e.rating - 1][0]} ${e.rating}/10</span>` : ""}</div>
   <div class="mut">${[e.part, e.dur && dur(e.dur), e.ejac.join(", ")].filter(Boolean).map(esc).join(" · ")}</div>
   ${e.kind.length ? `<div class="mut">Stosunek: ${esc(e.kind.join(", ").toLowerCase())}</div>` : ""}${e.init ? `<div class="mut">Inicjatywa: ${esc(e.init.toLowerCase())}</div>` : ""}${e.fore.length ? `<div class="mut">Gra wstępna: ${esc(e.fore.join(", ").toLowerCase())}</div>` : ""}
   ${e.pos.length ? `<div class="mini">${e.pos.map(posById).map(p => `<div>${picture(p)}<span>${esc(p.name)}</span></div>`).join("")}</div>` : ""}${e.gear.length ? `<div class="mini tiny">${e.gear.map(gadgetById).map(g => `<div>${picture(g)}<span>${esc(g.name)}</span></div>`).join("")}</div>` : ""}${e.note ? `<p class="mut">${esc(e.note)}</p>` : ""}${missing(e).length ? `<div class="todo">Uzupełnij: ${missing(e).map(x => x[1]).join(", ")}</div>` : ""}</button>`;
+}
+/* Podgląd wpisu: tylko to, co wybrano. Zmiany dopiero po „Edytuj”. */
+function entryHtml(id) {
+  const e = state.entries.find(x => x.id === id); if (!e) return "";
+  const line = (n, v) => v ? `<div><dt>${n}</dt><dd>${v}</dd></div>` : "", list = l => esc(l.join(", ")), miss = missing(e);
+  const things = (n, l) => l.length ? `<div class="wide"><dt>${n}</dt><dd>${l.join("")}</dd></div>` : "";
+  const thing = (p, act) => `<${act ? `button data-act="detail" data-v="${esc(p.id)}"` : "div"} class="vthing"><span class="thumb">${picture(p)}</span><strong>${esc(p.name)}</strong>${act ? `<i aria-hidden="true">›</i>` : ""}</${act ? "button" : "div"}>`;
+  return `${head("Wpis", "", "Zamknij")}<div><h1>${niceDate(e.date)}</h1><dl class="card view">
+  ${line("Pora dnia", esc(e.part))}${line("Czas trwania", e.dur ? dur(e.dur) : "")}${line("Gdzie", list(e.place))}${line("Kto zainicjował", esc(e.init))}${line("Gra wstępna", list(e.fore))}
+  ${things("Pozycje", e.pos.map(id => thing(posById(id), everyPos().some(p => p.id === id))))}${line("Rodzaj stosunku", list(e.kind))}${things("Użyte gadżety", e.gear.map(id => thing(gadgetById(id))))}
+  ${line("Miejsce ejakulacji", list(e.ejac))}${line("Ocena", e.rating ? `${RATINGS[e.rating - 1][0]} ${e.rating}/10<small>${RATINGS[e.rating - 1][1]}</small>` : "")}${e.note ? `<div class="wide"><dt>Notatka</dt><dd class="vnote">${esc(e.note)}</dd></div>` : ""}</dl>
+  ${miss.length ? `<div class="todo">Uzupełnij: ${miss.map(x => x[1]).join(", ")}</div>` : ""}<div class="stack"><button class="btn" data-act="edit" data-v="${esc(id)}">Edytuj</button></div></div>`;
 }
 function calView() {
   const { y, m } = ui, today = todayIso(), n = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() + 6) % 7;
@@ -411,7 +423,7 @@ function openOpt(key, name) {
 const formOpen = () => sheets.some(s => s.form);
 const union = (a, b) => [...new Set([...a, ...b])];
 const hint = (filled, text, cls = "need") => filled ? "" : ` <small class="${cls}">${text}</small>`;
-const formHtml = () => `${head(draft.id ? "Wpis" : "Nowy wpis", `<button data-act="save">Zapisz</button>`)}<div>
+const formHtml = () => `${head(draft.id ? "Edycja wpisu" : "Nowy wpis", `<button data-act="save">Zapisz</button>`)}<div>
 <h2>Dzień</h2><div class="chips" style="margin-bottom:10px">${[["Dziś", 0], ["Wczoraj", 1], ["Przedwczoraj", 2]].map(([n, k]) => `<button class="chip" data-act="date" data-v="${ago(k)}" aria-pressed="${draft.date === ago(k)}">${n}</button>`).join("")}</div><input id="f-date" type="date" aria-label="Dzień" max="${todayIso()}" value="${draft.date}">
 <h2>Pora dnia${hint(draft.part, "domyślnie wieczór", "mut")}</h2><div class="chips">${PARTS.map(v => `<button class="chip" data-act="part" data-v="${v}" aria-pressed="${draft.part === v}">${v}</button>`).join("")}</div>
 <h2 data-need="dur">Czas trwania <span id="dur-now" class="score">${draft.dur ? dur(draft.dur) : hint(0, "wymagane")}</span></h2><div class="chips" style="margin-bottom:10px">${DURATIONS.map(d => `<button class="chip" data-act="dur" data-v="${d}" aria-pressed="${draft.dur === d}">${d} min</button>`).join("")}</div><input id="f-dur" type="number" inputmode="numeric" min="1" max="1440" placeholder="Inny czas w minutach" aria-label="Czas w minutach" value="${draft.dur || ""}">
@@ -548,6 +560,7 @@ const acts = {
   date: v => { draft.date = v; draw(); },
   yes: () => answer(true), no: () => answer(false),
   new: () => openKind(ui.day),
+  entry: v => openSheet({ entry: v, html: () => entryHtml(v) }),
   edit: v => openForm(state.entries.find(e => e.id === v)),
   close: async () => { if (sheets.at(-1).form) { if (JSON.stringify(draft) !== original && !await ask("Odrzucić niezapisane zmiany?", "Odrzuć")) return; dropDraft(); } if (sheets.at(-1).bulk) { if (!await ask(`Nieprzypisane obrazki: ${queue.length}. Zakończyć? Przypisane już są zapisane.`, "Zakończ")) return; queue = []; } sheets.at(-1).onclose?.(); closeSheet(); },
   part: v => { draft.part = draft.part === v ? "" : v; draw(); },
@@ -610,7 +623,7 @@ const acts = {
     saving = false; if (!ok) return;
     ui.day = e.date; ui.y = +e.date.slice(0, 4); ui.m = +e.date.slice(5, 7) - 1; closeSheet(); toast("Zapisano");
   },
-  del: async () => { if (await ask("Usunąć ten wpis?", "Usuń wpis") && await commit(s => { s.entries = s.entries.filter(e => e.id !== draft.id); }, kv => kv.delete("draft"))) { closeSheet(); toast("Usunięto"); } },
+  del: async () => { if (await ask("Usunąć ten wpis?", "Usuń wpis") && await commit(s => { s.entries = s.entries.filter(e => e.id !== draft.id); }, kv => kv.delete("draft"))) { const { id } = draft; closeSheet(); if (sheets.at(-1)?.entry === id) closeSheet(); toast("Usunięto"); } },
   detail: v => openSheet({ html: () => detailHtml(v) }),
   fav: async v => { if (await commit(s => { s.favs = toggle(s.favs, v); })) draw(); },
   delimg: async v => { if (!await ask("Usunąć obrazek?", "Usuń obrazek")) return; try { await write((k, im) => im.delete(v)); delete images[v]; draw(); } catch { toast("Nie udało się usunąć obrazka."); } },
