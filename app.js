@@ -253,7 +253,7 @@ function statsView() {
   } else {
     cols = MONTHS.map((_, i) => [i + 1, ...split(e => e.date.startsWith(iso(sy, i, 1).slice(0, 7)))]); on = i => span === "month" && i === sm;
   }
-  const max = Math.max(1, ...cols.map(c => c[1] + c[2])), t = todayIso();
+  const max = Math.max(1, ...cols.flatMap(c => [c[1], c[2]])), t = todayIso();
   const atEnd = span === "month" ? prefix >= t.slice(0, 7) : sy >= +t.slice(0, 4);
   return `<h1>Statystyki</h1><div class="seg">${[["month","Miesiąc"],["year","Rok"],["all","Wszystko"]].map(([v, n]) => `<button data-act="span" data-v="${v}" aria-pressed="${v === span}">${n}</button>`).join("")}</div>
   ${span === "all" ? "" : `<div class="row" style="margin-bottom:12px"><button class="icon" data-act="period" data-v="-1" aria-label="Poprzedni okres">‹</button><strong>${span === "month" ? MONTHS[sm] + " " : ""}${sy}</strong><button class="icon" data-act="period" data-v="1" aria-label="Następny okres" ${atEnd ? "disabled" : ""}>›</button></div>`}
@@ -263,7 +263,7 @@ function statsView() {
   <div class="card"><strong>${ds.length ? dur(avg(ds)) : "–"}</strong><span class="mut">średni czas</span></div>
   <div class="card"><strong>${rs.length ? dec(avg(rs)) : "–"}</strong><span class="mut">średnia ocena na 10</span></div>
   <div class="card"><strong>${ds.length ? dur(Math.max(...ds)) : "–"}</strong><span class="mut">najdłużej</span></div></div>
-  <h2>${span === "all" ? "Rok po roku" : `Miesiące ${sy}`}</h2><div class="card"><div class="cols">${cols.map(([l, v, o], i) => `<div class="${on(i) ? "on" : ""}" role="img" aria-label="${span === "all" ? l : MONTHS[i]}: seks ${v}, masturbacja ${o}">${v ? `<b>${v}</b>` : ""}${o ? `<b class="mut">+${o}</b>` : ""}${o ? `<u class="alone" style="height:${o / max * 100}px"></u>` : ""}${v ? `<u style="height:${v / max * 100}px"></u>` : ""}<small>${l}</small></div>`).join("")}</div><p class="mut key legend"><i></i>Seks <i class="alone"></i>Masturbacja</p></div>
+  <h2>${span === "all" ? "Rok po roku" : `Miesiące ${sy}`}</h2><div class="card"><div class="cols">${cols.map(([l, v, o], i) => `<div class="${on(i) ? "on" : ""}" role="img" aria-label="${span === "all" ? l : MONTHS[i]}: seks ${v}, masturbacja ${o}"><span>${[[v, ""], [o, "alone"]].map(([n, c]) => `<span>${n ? `<b>${n}</b><u class="${c}" style="height:${n / max * 120}px"></u>` : ""}</span>`).join("")}</span><small>${l}</small></div>`).join("")}</div><p class="mut key legend"><i></i>Seks <i class="alone"></i>Masturbacja</p></div>
   <h2>Najczęstsze pozycje</h2>${bars(tally(used).slice(0, 10).map(name))}
   <h2>Najwyżej oceniane pozycje</h2>${bars(rated)}
   <h2>Ulubione (oznaczone sercem)</h2>${state.favs.length ? `<div class="chips">${state.favs.map(id => `<button class="chip" data-act="detail" data-v="${esc(id)}">♥ ${esc(posById(id).name)} · ${times(used.filter(u => u === id).length)}</button>`).join("")}</div>` : `<p class="mut">Oznacz pozycję sercem w zakładce Pozycje.</p>`}

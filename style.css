@@ -47,7 +47,7 @@ nav [aria-current]{color:var(--acc);font-weight:600}
 .bars u{display:block;height:8px;border-radius:0 4px 4px 0;background:var(--acc);margin-top:5px}
 .cols{display:flex;gap:3px;height:176px;align-items:flex-end}
 .cols div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:13px}
-.cols u{width:100%;max-width:26px;background:var(--acc);border-radius:4px 4px 0 0}.cols u.alone{background:var(--solo)}.cols u.alone+u{border-radius:0;margin-top:2px}.cols b{font-weight:500;line-height:1.25}.cols .on b,.cols .on small{font-weight:700;color:var(--ink)}.cols div.on{background:var(--soft);border-radius:8px}
+.cols div>span{display:flex;justify-content:center;align-items:flex-end;gap:2px;width:100%}.cols span span{flex:0 1 18px;min-width:0;display:flex;flex-direction:column;align-items:center}.cols u{width:72%;min-height:3px;background:var(--acc);border-radius:4px 4px 0 0}.cols u.alone{background:var(--solo)}.cols b{font-size:11px;font-weight:600;line-height:1.5;color:var(--ink)}.cols .on b,.cols .on small{font-weight:700;color:var(--ink)}.cols div.on{background:var(--soft);border-radius:8px}
 .cols small{font-size:12px;border-top:1px solid var(--line);width:100%;text-align:center;padding-top:4px;color:var(--mut)}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips.scroll{flex-wrap:nowrap;overflow-x:auto;margin:10px -16px;padding:2px 16px;scrollbar-width:none}
 .chip{min-height:44px;padding:8px 15px;border-radius:22px;background:var(--soft);flex:none;max-width:100%;text-align:left}
