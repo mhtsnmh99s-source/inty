@@ -9,6 +9,7 @@ const PARTS = ["Rano", "Przed południem", "Po południu", "Wieczór", "Noc"];
 const partOf = h => h < 5 || h >= 22 ? "Noc" : h < 9 ? "Rano" : h < 12 ? "Przed południem" : h < 18 ? "Po południu" : "Wieczór";
 const FORE = ["Pocałunki", "Przytulanie", "Pieszczoty", "Masaż", "Pieszczoty dłonią", "Seks oralny", "Striptiz", "Wspólny prysznic", "Czułe słówka", "Zabawa gadżetem", "Nie było"];
 const NONE = { ejac: "Bez ejakulacji", fore: "Nie było" }; // te opcje wykluczają pozostałe w swojej liście
+const KINDS = ["Pochwowy", "Analny", "Oralny", "Petting"]; // rodzaj stosunku, można wybrać kilka
 const INITS = ["On", "Ona", "Wspólnie"];
 const RATINGS = [["😤", "Beznadziejnie"], ["😞", "Bardzo słabo"], ["😕", "Słabo"], ["😐", "Tak sobie"], ["🙂", "W porządku"], ["😊", "Dobrze"], ["😏", "Bardzo dobrze"], ["😍", "Świetnie"], ["🤩", "Rewelacyjnie"], ["🔥", "Boski seks"]]; // oceny 1–10
 const DURATIONS = [10, 15, 20, 30, 45, 60, 90];
@@ -47,7 +48,7 @@ const merge = (a, b) => [...new Set([...a, ...b])];
 const oldLists = s => ({ place: merge(PLACES, s.places || []), ejac: merge(EJAC, s.ejac || []), fore: [...FORE] }); // zapis sprzed edytowalnych list
 // Uzupełnia wpisy ze starszych wersji: miejsce było pojedynczym tekstem, gry wstępnej i inicjatora nie było.
 const OLD_PIC = /^(place|ejac|fore):/; // zdjęcia miejsc i czynności z wersji, która je miała
-const fixEntry = e => Object.assign(e, { place: Array.isArray(e.place) ? e.place : e.place ? [e.place] : [], fore: e.fore ?? [], init: e.init ?? "", gear: e.gear ?? [], part: e.part ?? "" });
+const fixEntry = e => Object.assign(e, { place: Array.isArray(e.place) ? e.place : e.place ? [e.place] : [], fore: e.fore ?? [], init: e.init ?? "", kind: e.kind ?? [], gear: e.gear ?? [], part: e.part ?? "" });
 const emptyState = () => ({ entries: [], favs: [], custom: [], lists: oldLists({}), edits: {}, hidden: [], look: validLook(), gadgets: GADGETS.map(([id, name]) => ({ id, name })) });
 let state = emptyState();
 const openDb = () => new Promise((ok, no) => {
@@ -203,7 +204,7 @@ function entryCard(e) {
   if (e.solo) return `<button class="card solo" data-act="editsolo" data-v="${esc(e.id)}">${SOLO}<strong>Masturbacja</strong></button>`;
   return `<button class="card" data-act="edit" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place.join(", ") || "Bez miejsca")}</strong>${e.rating ? `<span class="score">${RATINGS[e.rating - 1][0]} ${e.rating}/10</span>` : ""}</div>
   <div class="mut">${[e.part, e.dur && dur(e.dur), e.ejac.join(", ")].filter(Boolean).map(esc).join(" · ")}</div>
-  ${e.init ? `<div class="mut">Inicjatywa: ${esc(e.init.toLowerCase())}</div>` : ""}${e.fore.length ? `<div class="mut">Gra wstępna: ${esc(e.fore.join(", ").toLowerCase())}</div>` : ""}
+  ${e.kind.length ? `<div class="mut">Stosunek: ${esc(e.kind.join(", ").toLowerCase())}</div>` : ""}${e.init ? `<div class="mut">Inicjatywa: ${esc(e.init.toLowerCase())}</div>` : ""}${e.fore.length ? `<div class="mut">Gra wstępna: ${esc(e.fore.join(", ").toLowerCase())}</div>` : ""}
   ${e.pos.length ? `<div class="mini">${e.pos.map(posById).map(p => `<div>${picture(p)}<span>${esc(p.name)}</span></div>`).join("")}</div>` : ""}${e.gear.length ? `<div class="mini tiny">${e.gear.map(gadgetById).map(g => `<div>${picture(g)}<span>${esc(g.name)}</span></div>`).join("")}</div>` : ""}${e.note ? `<p class="mut">${esc(e.note)}</p>` : ""}</button>`;
 }
 function calView() {
@@ -297,6 +298,7 @@ function statsView() {
   <h2>Najwyżej oceniane pozycje</h2>${bars("rated", rated)}
   <h2>♥ Ulubione pozycje</h2>${bars("favs", tally(used.filter(id => state.favs.includes(id))).map(name), state.favs.length ? "Żadna ulubiona nie była użyta w tym okresie." : "Oznacz pozycję sercem w zakładce Pozycje.")}
   <h2>Kategorie pozycji</h2>${bars("cat", tally(used.map(id => catName(posById(id).cat))))}
+  <h2>Rodzaj stosunku</h2>${bars("kind", tally(es.flatMap(e => e.kind)))}
   <h2>Gadżety</h2>${bars("gear", tally(es.flatMap(e => e.gear)).map(([id, n]) => [gadgetById(id).name, n]))}
   <h2>Miejsce ejakulacji</h2>${bars("ejac", tally(es.flatMap(e => e.ejac)))}
   <h2>Gra wstępna</h2>${bars("fore", tally(es.flatMap(e => e.fore)))}
@@ -307,14 +309,16 @@ function statsView() {
 }
 
 /* ---------- losowanie ---------- */
-let game = null, spinTimer, favOnly = false;
-const pool = () => favOnly ? allPos().filter(p => state.favs.includes(p.id)) : allPos();
+let game = null, spinTimer, poolKind = "";
+const poolOf = k => { const tried = new Set(state.entries.flatMap(e => e.pos)); return k === "fav" ? allPos().filter(p => state.favs.includes(p.id)) : k === "new" ? allPos().filter(p => !tried.has(p.id)) : allPos(); };
+const pool = () => poolOf(poolKind);
+const POOL_EMPTY = { fav: "Nie masz jeszcze ulubionych. W zakładce Pozycje dotknij pozycji i wybierz „Dodaj do ulubionych”.", new: "Wszystkie pozycje już wypróbowane!", "": "Lista pozycji jest pusta." };
 const todayPick = () => state.pick?.date === todayIso() && allPos().some(p => p.id === state.pick.id) ? state.pick.id : "";
 const gameCard = p => `<div class="big">${picture(p)}</div><h2>${esc(p.name)}</h2>`;
 function gameView() {
-  const p = game && posById(game.id), n = pool().length, favs = allPos().filter(x => state.favs.includes(x.id)).length, chosen = p && !game.spin && todayPick() === p.id;
-  return `<h1>Losuj pozycję</h1><div class="seg">${[["", "Wszystkie", allPos().length], ["1", "♥ Ulubione", favs]].map(([v, t, k]) => `<button data-act="pool" data-v="${v}" aria-pressed="${!!v === favOnly}" ${game?.spin ? "disabled" : ""}>${t} (${k})</button>`).join("")}</div>
-  ${n ? "" : `<p class="mut">Nie masz jeszcze ulubionych. W zakładce Pozycje dotknij pozycji i wybierz „Dodaj do ulubionych”.</p>`}
+  const p = game && posById(game.id), n = pool().length, chosen = p && !game.spin && todayPick() === p.id;
+  return `<h1>Losuj pozycję</h1><div class="seg pools">${[["", "Wszystkie"], ["fav", "♥ Ulubione"], ["new", "Niepróbowane"]].map(([v, t]) => `<button data-act="pool" data-v="${v}" aria-pressed="${v === poolKind}" ${game?.spin ? "disabled" : ""}>${t}<small>${poolOf(v).length}</small></button>`).join("")}</div>
+  ${n ? "" : `<p class="mut">${POOL_EMPTY[poolKind]}</p>`}
   <div id="reel" class="card reel ${game && !game.spin ? "won" : ""}" aria-live="${game?.spin ? "off" : "polite"}">${p ? gameCard(p) + (game.spin ? "" : `<p>${esc(p.desc)}</p>`) : `<div class="big"><div class="ph" style="--h:345" aria-hidden="true">?</div></div><h2>Dotknij „Losuj”</h2>`}</div>
   <div class="stack">${chosen ? `<p class="score" style="text-align:center;margin:0">Dziś gracie tę pozycję</p><button class="btn" data-act="tab" data-v="home">Przejdź do stopera</button>` : p && !game.spin ? `<button class="btn" data-act="take">Dziś ta pozycja</button>` : ""}
   <button class="btn ${p && !game.spin ? "sec" : ""}" data-act="spin" ${game?.spin || !n ? "disabled" : ""}>${game?.spin ? "Losowanie…" : p ? "Losuj jeszcze raz" : "Losuj"}</button></div>`;
@@ -413,12 +417,13 @@ const formHtml = () => `${head(draft.id ? "Wpis" : "Nowy wpis", `<button data-ac
 <h2>Kto zainicjował${hint(draft.init, "domyślnie wspólnie", "mut")}</h2><div class="chips">${INITS.map(v => `<button class="chip" data-act="init" data-v="${v}" aria-pressed="${draft.init === v}">${v}</button>`).join("")}</div>
 <h2>Gra wstępna${hint(draft.fore.length, "domyślnie nie było", "mut")}</h2>${chipSet("fore", union(state.lists.fore, draft.fore), draft.fore)}
 <h2 data-need="pos">Pozycje${hint(draft.pos.length, "wymagane")}</h2>${draft.pos.length ? `<div class="plist" style="margin-bottom:10px">${draft.pos.map(id => { const p = posById(id); return `<div class="pos">${picture(p)}<span><b>${esc(p.name)}</b></span><button class="x" data-act="unpick" data-v="${esc(id)}" aria-label="Usuń: ${esc(p.name)}">×</button></div>`; }).join("")}</div>` : ""}<button class="btn ${draft.pos.length ? "sec" : "pulse"}" data-act="picker">${draft.pos.length ? "Dodaj kolejne pozycje" : "Wybierz pozycje"}</button>
+<h2 data-need="kind">Rodzaj stosunku${hint(draft.kind.length, "wymagane, można kilka")}</h2><div class="chips">${KINDS.map(v => `<button class="chip" data-act="kind" data-v="${v}" aria-pressed="${draft.kind.includes(v)}">${v}</button>`).join("")}</div>
 <h2>Gadżety</h2>${gearPick()}
 <h2>Miejsce ejakulacji</h2>${chipSet("ejac", union(state.lists.ejac, draft.ejac), draft.ejac)}
 <h2 data-need="rating">Ocena <span class="score">${draft.rating ? draft.rating + "/10" : hint(0, "wymagane")}</span></h2><div class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-act="rate" data-v="${i + 1}" class="${i < draft.rating ? "on" : ""}" aria-label="${i + 1} na 10: ${RATINGS[i][1]}">${STAR}</button>`).join("")}</div><p class="verdict" role="status">${draft.rating ? `<span aria-hidden="true">${RATINGS[draft.rating - 1][0]}</span> ${RATINGS[draft.rating - 1][1]}` : ""}</p>
 <h2>Notatka</h2><textarea id="f-note" aria-label="Notatka" placeholder="Opcjonalnie">${esc(draft.note)}</textarea>
 <div class="stack"><button class="btn" data-act="save">Zapisz</button>${draft.id ? `<button class="btn txt" data-act="del">Usuń wpis</button>` : ""}</div></div>`;
-const blank = (date, min = null) => ({ id: "", date, part: "", place: [], init: "", fore: [], pos: date === todayIso() && todayPick() ? [todayPick()] : [], ejac: [], gear: [], dur: min, rating: 0, note: "" });
+const blank = (date, min = null) => ({ id: "", date, part: "", place: [], init: "", fore: [], pos: date === todayIso() && todayPick() ? [todayPick()] : [], kind: [], ejac: [], gear: [], dur: min, rating: 0, note: "" });
 // fresh = false: szkic po stoperze lub przywrócony, zamknięcie zawsze pyta o potwierdzenie
 function openForm(e, fresh = true) { draft = fixEntry(structuredClone(e)); original = fresh ? JSON.stringify(draft) : ""; openSheet({ form: true, html: formHtml }); }
 const pickHtml = () => `${head("Pozycje", `<span class="mut">${draft.pos.length} wybrane</span>`, "Gotowe")}<div><p class="mut">Dotknij pozycji, aby ją zaznaczyć lub odznaczyć.</p>${posFilters()}<div id="grid">${posGrid(draft.pos, "pick")}</div></div>`;
@@ -545,6 +550,7 @@ const acts = {
   part: v => { draft.part = draft.part === v ? "" : v; draw(); },
   place: v => pickOption("place", v),
   fore: v => pickOption("fore", v),
+  kind: v => { draft.kind = toggle(draft.kind, v); draw(); },
   init: v => { draft.init = draft.init === v ? "" : v; draw(); },
   ejac: v => pickOption("ejac", v),
   dur: v => { draft.dur = draft.dur === +v ? null : +v; draw(); },
@@ -593,7 +599,7 @@ const acts = {
     if (saving) return;
     if (!/^\d{4}-\d\d-\d\d$/.test(draft.date) || draft.date > todayIso()) return toast("Wybierz dzień, najpóźniej dzisiejszy.");
     if (draft.dur !== null && !(Number.isInteger(draft.dur) && draft.dur >= 1 && draft.dur <= 1440)) return toast("Podaj czas od 1 do 1440 minut.");
-    const miss = [["dur", "czas trwania", draft.dur], ["place", "miejsce", draft.place.length], ["pos", "pozycję", draft.pos.length], ["rating", "ocenę", draft.rating]].filter(x => !x[2]);
+    const miss = [["dur", "czas trwania", draft.dur], ["place", "miejsce", draft.place.length], ["pos", "pozycję", draft.pos.length], ["kind", "rodzaj stosunku", draft.kind.length], ["rating", "ocenę", draft.rating]].filter(x => !x[2]);
     if (miss.length) { sheets.at(-1).el.querySelector(`[data-need="${miss[0][0]}"]`).scrollIntoView({ block: "center" }); return toast(`Uzupełnij: ${miss.map(x => x[1]).join(", ")}.`); }
     saving = true;
     const e = { ...draft, id: draft.id || uid(), note: draft.note.trim(), part: draft.part || "Wieczór", init: draft.init || "Wspólnie", fore: draft.fore.length ? draft.fore : [NONE.fore] };
@@ -635,7 +641,7 @@ const acts = {
     saving = true; const ok = await saveImage(v, queue[0]); saving = false;
     if (ok) { toast(`Dodano: ${posById(v).name}`); nextImage(); }
   },
-  pool: v => { favOnly = !!v; game = null; render(); },
+  pool: v => { poolKind = v; game = null; render(); },
   spin, take: async () => { if (await commit(s => { s.pick = { date: todayIso(), id: game.id }; })) render(); },
   untake: async () => { if (await commit(s => { delete s.pick; })) render(); },
   mode: async v => { if (await commit(s => { s.look.mode = v; })) { applyLook(state.look); render(); } },
@@ -676,7 +682,7 @@ const acts = {
   },
   wipe: async () => { if (await ask("Usunąć wszystkie wpisy, ustawienia, obrazki i PIN? Tego nie da się cofnąć.", "Usuń wszystko") && await eraseAll()) render(); }
 };
-document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled || !ready) return; acts[b.dataset.act](b.dataset.v); if (["part","fore","init","place","ejac","dur","rate","unpick","gear","date"].includes(b.dataset.act)) keepDraft(); });
+document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled || !ready) return; acts[b.dataset.act](b.dataset.v); if (["part","fore","init","kind","place","ejac","dur","rate","unpick","gear","date"].includes(b.dataset.act)) keepDraft(); });
 document.addEventListener("input", e => {
   const { id, value } = e.target;
   if (id === "q") { ui.q = value; drawGrid(); }
@@ -713,7 +719,7 @@ function readBackup(b) {
   const strs = a => (Array.isArray(a) ? a : []).filter(x => typeof x === "string"), s = b.state;
   const entries = s.entries.map(e => {
     if (!/^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(e.date)) throw 0;
-    return { id: String(e.id || uid()), date: e.date, part: PARTS.includes(e.part) ? e.part : "", place: typeof e.place === "string" ? (e.place ? [e.place] : []) : strs(e.place), init: INITS.includes(e.init) ? e.init : "", fore: strs(e.fore), pos: strs(e.pos), ejac: strs(e.ejac), gear: strs(e.gear), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || ""), ...(e.solo === true ? { solo: true } : {}) };
+    return { id: String(e.id || uid()), date: e.date, part: PARTS.includes(e.part) ? e.part : "", place: typeof e.place === "string" ? (e.place ? [e.place] : []) : strs(e.place), init: INITS.includes(e.init) ? e.init : "", fore: strs(e.fore), pos: strs(e.pos), kind: strs(e.kind).filter(k => KINDS.includes(k)), ejac: strs(e.ejac), gear: strs(e.gear), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || ""), ...(e.solo === true ? { solo: true } : {}) };
   });
   const custom = (s.custom || []).map(p => ({ id: String(p.id), name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }));
   const edits = Object.fromEntries(Object.entries(s.edits || {}).filter(([k, p]) => p?.name && BASE_POSITIONS.some(b => b.id === k)).map(([k, p]) => [k, { name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }]));

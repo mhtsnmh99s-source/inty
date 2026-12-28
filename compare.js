@@ -21,6 +21,7 @@ const isTime = k => ["time", "avgt", "maxt"].includes(k);
 /* Podziały: nazwa, wartości z wpisu, nazwa wartości. Te same służą jako filtr. */
 const FACETS = {
   pos: ["Pozycje", e => e.pos, id => posById(id).name], cat: ["Kategorie pozycji", e => [...new Set(e.pos.map(id => posById(id).cat))], c => catName(c)],
+  kind: ["Rodzaj stosunku", e => e.kind],
   place: ["Miejsca", e => e.place], fore: ["Gra wstępna", e => e.fore], gear: ["Gadżety", e => e.gear, id => gadgetById(id).name], ejac: ["Miejsce ejakulacji", e => e.ejac],
   init: ["Kto zainicjował", e => [e.init].filter(Boolean)], part: ["Pora dnia", e => [e.part].filter(Boolean)],
   wday: ["Dzień tygodnia", e => [WEEKDAYS[(new Date(e.date + "T12:00").getDay() + 6) % 7]]], rate: ["Ocena", e => e.rating ? [e.rating + "/10"] : []],

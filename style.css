@@ -144,3 +144,4 @@ h2 small{font-size:14px;font-weight:400}.recs{display:grid;grid-template-columns
 .pulse{animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 55%,transparent)}45%{transform:scale(1.03)}80%{box-shadow:0 0 0 13px transparent}}
 @media(prefers-reduced-motion:reduce){.pulse{animation:none}}
+.pools button{display:grid;place-content:center;justify-items:center;line-height:1.2;padding:7px 2px;font-size:14px}.pools small{font-size:13px;font-weight:400;color:var(--mut)}
