@@ -320,7 +320,7 @@ function gameView() {
   const p = game && posById(game.id), n = pool().length, chosen = p && !game.spin && todayPick() === p.id;
   return `<h1>Losuj pozycję</h1><div class="seg pools">${[["", "Wszystkie"], ["fav", "♥ Ulubione"], ["new", "Niepróbowane"]].map(([v, t]) => `<button data-act="pool" data-v="${v}" aria-pressed="${v === poolKind}" ${game?.spin ? "disabled" : ""}>${t}<small>${poolOf(v).length}</small></button>`).join("")}</div>
   ${n ? "" : `<p class="mut">${POOL_EMPTY[poolKind]}</p>`}
-  <div id="reel" class="card reel ${game && !game.spin ? "won" : ""}" aria-live="${game?.spin ? "off" : "polite"}">${p ? gameCard(p) + (game.spin ? "" : `<p>${esc(p.desc)}</p>`) : `<div class="big"><div class="ph" style="--h:345" aria-hidden="true">?</div></div><h2>Dotknij „Losuj”</h2>`}</div>
+  <div id="reel" class="card reel ${game && !game.spin ? "won" : ""}" aria-live="${game?.spin ? "off" : "polite"}">${p ? gameCard(p) + (game.spin ? "" : `<p>${esc(p.desc)}</p>${howFold(p)}`) : `<div class="big"><div class="ph" style="--h:345" aria-hidden="true">?</div></div><h2>Dotknij „Losuj”</h2>`}</div>
   <div class="stack">${chosen ? `<p class="score" style="text-align:center;margin:0">Dziś gracie tę pozycję</p><button class="btn" data-act="tab" data-v="home">Przejdź do stopera</button>` : p && !game.spin ? `<button class="btn" data-act="take">Dziś ta pozycja</button>` : ""}
   <button class="btn ${p && !game.spin ? "sec" : ""}" data-act="spin" ${game?.spin || !n ? "disabled" : ""}>${game?.spin ? "Losowanie…" : p ? "Losuj jeszcze raz" : "Losuj"}</button></div>
   <button class="card cmpbtn sccard" data-act="scenarios"><span class="ico" aria-hidden="true">🎬</span><span><strong>Scenariusze</strong><span class="mut">Wylosuj albo wybierz plan na wieczór</span></span><i aria-hidden="true">›</i></button>`;
@@ -431,7 +431,7 @@ function openForm(e, fresh = true) { draft = fixEntry(structuredClone(e)); origi
 const pickHtml = () => `${head("Pozycje", `<span class="mut">${draft.pos.length} wybrane</span>`, "Gotowe")}<div><p class="mut">Dotknij pozycji, aby ją zaznaczyć lub odznaczyć.</p>${posFilters()}<div id="grid">${posGrid(draft.pos, "pick")}</div></div>`;
 function detailHtml(id) {
   const p = posById(id), es = state.entries.filter(e => e.pos.includes(id)), r = avg(es.filter(e => e.rating).map(e => e.rating)), fav = state.favs.includes(id);
-  return `${head("Pozycja", "", "Zamknij")}<div><h1>${esc(label(p))}</h1><p class="mut">${esc(catName(p.cat))}</p><div class="big">${picture(p)}</div><p>${esc(p.desc)}</p>
+  return `${head("Pozycja", "", "Zamknij")}<div><h1>${esc(label(p))}</h1><p class="mut">${esc(catName(p.cat))}</p><div class="big">${picture(p)}</div><p>${esc(p.desc)}</p>${howHtml(p)}
   ${es.length ? `<div class="kpi used"><div class="card"><strong>${times(es.length)}</strong><span class="mut">użyta, ostatnio ${niceDate(es.map(e => e.date).sort().at(-1))}</span></div><div class="card"><strong>${r ? `${RATINGS[Math.round(r) - 1][0]} ${dec(r)}` : "–"}</strong><span class="mut">${r ? "średnia ocena na 10" : "jeszcze bez oceny"}</span></div></div>` : `<p><strong>Jeszcze nie próbowana</strong></p>`}
   <div class="stack"><button class="btn" data-act="fav" data-v="${esc(id)}">${fav ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych"}</button><label class="btn sec">${images[id] ? "Zmień obrazek" : "Dodaj obrazek"}<input type="file" accept="image/*" data-img="${esc(id)}" hidden></label>
   <button class="btn sec" data-act="editpos" data-v="${esc(id)}">Edytuj nazwę, numer i opis</button>
