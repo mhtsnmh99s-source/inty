@@ -335,7 +335,8 @@ function gameView() {
   <div id="reel" class="card reel ${game && !game.spin ? "won" : ""}" aria-live="${game?.spin ? "off" : "polite"}">${p ? gameCard(p) + (game.spin ? "" : `<p>${esc(p.desc)}</p>${howFold(p)}`) : `<div class="big"><div class="ph" style="--h:345" aria-hidden="true">?</div></div><h2>Dotknij „Losuj”</h2>`}</div>
   <div class="stack">${chosen ? `<p class="score" style="text-align:center;margin:0">Dziś gracie tę pozycję</p><button class="btn" data-act="tab" data-v="home">Przejdź do stopera</button>` : p && !game.spin ? `<button class="btn" data-act="take">Dziś ta pozycja</button>` : ""}
   <button class="btn ${p && !game.spin ? "sec" : ""}" data-act="spin" ${game?.spin || !n ? "disabled" : ""}>${game?.spin ? "Losowanie…" : p ? "Losuj jeszcze raz" : "Losuj"}</button></div>
-  <button class="card cmpbtn sccard" data-act="scenarios"><span class="ico" aria-hidden="true">🎬</span><span><strong>Scenariusze</strong><span class="mut">Wylosuj albo wybierz plan na wieczór</span></span><i aria-hidden="true">›</i></button>`;
+  <button class="card cmpbtn sccard" data-act="scenarios"><span class="ico" aria-hidden="true">🎬</span><span><strong>Scenariusze</strong><span class="mut">Wylosuj albo wybierz plan na wieczór</span></span><i aria-hidden="true">›</i></button>
+  <button class="card cmpbtn" data-act="dares"><span class="ico" aria-hidden="true">🔥</span><span><strong>Wyzwania</strong><span class="mut">Dla niej, dla niego albo na zmianę</span></span><i aria-hidden="true">›</i></button>`;
 }
 function spin() {
   if (game?.spin) return;
@@ -530,7 +531,7 @@ async function eraseAll() {
 function pickOption(key, v) { if (key === "ejac") { draft.ejac = draft.ejac.length === 1 && draft.ejac[0] === v ? [] : [v]; return draw(); } const none = NONE[key]; draft[key] = toggle(draft[key].filter(x => v === none ? x === v : x !== none), v); draw(); }
 async function savedBackup() { if (await commit(s => { s.backupAt = todayIso(); delete s.backupLater; })) toast("Zapisano kopię"); }
 const acts = {
-  ...cmpActs, ...extraActs, ...scenActs, ...healthActs,
+  ...cmpActs, ...extraActs, ...scenActs, ...healthActs, ...dareActs,
   tab: v => { ui.tab = v; ui.q = ""; ui.open = []; render(); scrollTo(0, 0); },
   month: v => { shift("y", "m", +v); render(); },
   span: v => { ui.span = v; render(); },
