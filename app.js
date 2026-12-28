@@ -336,7 +336,7 @@ function posGameHtml() {
   <div class="stack">${chosen ? `<p class="score" style="text-align:center;margin:0">Dziś gracie tę pozycję</p><button class="btn" data-act="toclock">Przejdź do stopera</button>` : p && !game.spin ? `<button class="btn" data-act="take">Dziś ta pozycja</button>` : ""}
   <button class="btn ${p && !game.spin ? "sec" : ""}" data-act="spin" ${game?.spin || !n ? "disabled" : ""}>${game?.spin ? "Losowanie…" : p ? "Losuj jeszcze raz" : "Losuj"}</button></div></div>`;
 }
-const gameView = () => `<h1>Gry</h1><div class="tiles"><button class="card tile wide" data-act="posgame"><span aria-hidden="true">🎲</span><strong>Losuj pozycję</strong><small class="mut">Jedna na dziś</small></button><button class="card tile" data-act="scenarios"><span aria-hidden="true">🎬</span><strong>Scenariusze</strong><small class="mut">Plan na cały wieczór</small></button><button class="card tile" data-act="dares"><span aria-hidden="true">🔥</span><strong>Wyzwania</strong><small class="mut">Dla niej i dla niego</small></button><button class="card tile" data-act="yn"><span aria-hidden="true">💘</span><strong>Tak czy nie</strong><small class="mut">Na co macie ochotę oboje</small></button><button class="card tile" data-act="hold"><span aria-hidden="true">⏱️</span><strong>Kto wytrzyma</strong><small class="mut">Stoper i coraz odważniej</small></button></div>`;
+const gameView = () => `<h1>Gry</h1><div class="tiles"><button class="card tile" data-act="posgame"><span aria-hidden="true">🎲</span><strong>Losuj pozycję</strong><small class="mut">Jedna na dziś</small></button><button class="card tile" data-act="scenarios"><span aria-hidden="true">🎬</span><strong>Scenariusze</strong><small class="mut">Plan na cały wieczór</small></button><button class="card tile" data-act="dares"><span aria-hidden="true">🔥</span><strong>Wyzwania</strong><small class="mut">Dla niej i dla niego</small></button><button class="card tile" data-act="yn"><span aria-hidden="true">💘</span><strong>Tak czy nie</strong><small class="mut">Na co macie ochotę oboje</small></button><button class="card tile" data-act="hold"><span aria-hidden="true">⏱️</span><strong>Kto wytrzyma</strong><small class="mut">Stoper i coraz odważniej</small></button><button class="card tile" data-act="talk"><span aria-hidden="true">💬</span><strong>Rozmowa</strong><small class="mut">Pytania, które zbliżają</small></button></div>`;
 const posGame = () => sheets.at(-1)?.game;
 function spin() {
   if (game?.spin) return;
@@ -383,7 +383,7 @@ const setView = () => `<h1>Dane</h1><div class="card"><strong>Wszystko jest tylk
 <h2>Kopia zapasowa</h2>${state.entries.length ? `<p class="mut">${backupLine()}</p>` : ""}<div class="stack">${PREVIEW ? `<p class="mut">Zapis kopii do pliku działa w wersji zainstalowanej, nie w podglądzie.</p>` : `<button class="btn" data-act="export">Zapisz kopię</button>`}<label class="btn sec">Wczytaj kopię<input id="import" type="file" hidden></label><button class="btn txt" data-act="wipe">Usuń wszystkie dane</button></div>`;
 
 function render() {
-  $("#view").innerHTML = { home: homeView, cal: calView, stats: statsView, game: gameView, talk: talkView, pos: posView, set: setView }[ui.tab]();
+  $("#view").innerHTML = { home: homeView, cal: calView, stats: statsView, game: gameView, pos: posView, set: setView }[ui.tab]();
   document.querySelectorAll("#tabs button").forEach(b => b.dataset.v === ui.tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
 }
 
