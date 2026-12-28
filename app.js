@@ -357,7 +357,7 @@ function posGrid(picked, action = "detail") {
   }).join("") || `<p class="mut">Nic nie znaleziono.</p>`;
 }
 const drawGrid = () => { const s = sheets.at(-1); (s ? s.el : $("#view")).querySelector("#grid").innerHTML = posGrid(s?.picker && draft.pos, s?.bulk ? "assign" : s?.picker ? "pick" : "detail"); };
-const posView = () => `<h1>Pozycje</h1><p class="mut">${allPos().length} pozycji. Dotknij kategorii, aby ją rozwinąć lub zwinąć.</p>${posFilters()}<div id="grid">${posGrid()}</div><div class="stack"><button class="btn sec" data-act="addpos">Dodaj własną pozycję</button><label class="btn sec">Dodaj wiele obrazków<input id="bulk" type="file" accept="image/*" multiple hidden></label>${ownPos().length ? `<button class="btn sec" data-act="descs">Moje opisy pozycji (${ownPos().length})</button>` : ""}${state.hidden.length ? `<button class="btn txt" data-act="trash">Usunięte pozycje (${state.hidden.length})</button>` : ""}</div>`;
+const posView = () => `<h1>Pozycje</h1><p class="mut">${allPos().length} pozycji. Dotknij kategorii, aby ją rozwinąć lub zwinąć.</p>${posFilters()}<div id="grid">${posGrid()}</div><div class="stack"><button class="btn sec" data-act="addpos">Dodaj własną pozycję</button><label class="btn sec">Dodaj wiele obrazków<input id="bulk" type="file" accept="image/*" multiple hidden></label>${state.hidden.length ? `<button class="btn txt" data-act="trash">Usunięte pozycje (${state.hidden.length})</button>` : ""}</div>`;
 
 /* ---------- dane ---------- */
 const setView = () => `<h1>Dane</h1><div class="card"><strong>Wszystko jest tylko w tym telefonie</strong><p class="mut">Aplikacja niczego nie wysyła do internetu. Usunięcie jej ikony kasuje też wpisy, dlatego co jakiś czas zapisz kopię.</p><p>Wpisy: ${state.entries.length}<br>Obrazki: ${Object.keys(images).length}</p></div>
@@ -518,7 +518,7 @@ async function eraseAll() {
 function pickOption(key, v) { if (key === "ejac") { draft.ejac = draft.ejac.length === 1 && draft.ejac[0] === v ? [] : [v]; return draw(); } const none = NONE[key]; draft[key] = toggle(draft[key].filter(x => v === none ? x === v : x !== none), v); draw(); }
 async function savedBackup() { if (await commit(s => { s.backupAt = todayIso(); delete s.backupLater; })) toast("Zapisano kopię"); }
 const acts = {
-  ...cmpActs, ...extraActs, ...scenActs, ...healthActs, ...descActs,
+  ...cmpActs, ...extraActs, ...scenActs, ...healthActs,
   tab: v => { ui.tab = v; ui.q = ""; ui.open = []; render(); scrollTo(0, 0); },
   month: v => { shift("y", "m", +v); render(); },
   span: v => { ui.span = v; render(); },

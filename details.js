@@ -146,23 +146,3 @@ function readHow(id, desc) {
   const h = cleanHow([0, 1, 2].map(i => { const el = $("#p-how" + i), t = el.value.trim(); return t && el.dataset.label !== WHO[i] ? `${el.dataset.label}:: ${t}` : t; }));
   return h && !(desc === BASE_DESC[id] && JSON.stringify(h) === JSON.stringify(HOW[id])) ? { how: h } : {};
 }
-
-/* Przekazanie własnych opisów do poprawy i wklejenie gotowych. Tylko pozycje: bez wpisów i zdjęć. */
-const ownPos = () => allPos().filter(p => isCustom(p.id) || p.desc !== (BASE_DESC[p.id] ?? p.desc));
-const oneLine = t => String(t || "").replace(/\s+/g, " ").replace(/\|/g, "/").trim();
-const ownText = () => ownPos().map(p => [p.id, p.name, p.desc].map(oneLine).join(" | ")).join("\n");
-const descsHtml = () => { const n = ownPos().length; return `${head("Moje opisy pozycji", "", "Zamknij")}<div>${n ? `<h2>1. Skopiuj swoje opisy</h2><p class="mut">Tylko te pozycje (${n}): nazwy i opisy. Bez wpisów, zdjęć i statystyk. Nic nie wysyła się samo.</p><textarea id="own-out" class="tall" readonly aria-label="Twoje opisy">${esc(ownText())}</textarea><div class="stack"><button class="btn" data-act="copydescs">Kopiuj</button></div><h2>2. Wklej poprawione</h2><p class="mut">Jedna pozycja w wierszu: kod | nazwa | krótki opis | ona | on | wskazówka</p><textarea id="own-in" class="tall" aria-label="Poprawione opisy"></textarea><div class="stack"><button class="btn" data-act="pastedescs">Zapisz poprawione opisy</button></div>` : `<p class="mut">Nie masz jeszcze własnych pozycji ani zmienionych opisów.</p>`}</div>`; };
-function parseDescs(text) {
-  const own = new Set(ownPos().map(p => p.id)), out = new Map();
-  for (const line of text.split("\n")) { const c = line.split("|").map(x => x.trim()), how = cleanHow(c.slice(3)); if (c.length === 6 && own.has(c[0]) && how) out.set(c[0], { desc: c[2].slice(0, 600), how }); }
-  return out;
-}
-const descActs = {
-  descs: () => openSheet({ html: descsHtml }),
-  copydescs: async () => { const el = $("#own-out"); try { await navigator.clipboard.writeText(el.value); toast("Skopiowano"); } catch { el.focus(); el.select(); toast("Zaznaczono tekst. Wybierz Kopiuj."); } },
-  pastedescs: async () => {
-    const m = parseDescs($("#own-in").value); if (!m.size) return toast("Nie znaleziono opisów w dobrym formacie.");
-    if (!await ask(`Zastąpić opisy ${m.size} z ${ownPos().length} pozycji? Nazwy i obrazki zostaną bez zmian.`, "Zastąp")) return;
-    if (await commit(s => { for (const [id, v] of m) { const c = s.custom.find(x => x.id === id); if (c) { if (v.desc) c.desc = v.desc; c.how = v.how; } else { const e = s.edits[id]; if (v.desc) e.desc = v.desc; e.how = v.how; } } })) { closeSheet(); render(); toast(`Zapisano opisy: ${m.size}`); }
-  },
-};
