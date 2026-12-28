@@ -126,3 +126,4 @@ h2 small{font-size:14px;font-weight:400}.recs{display:grid;grid-template-columns
 .recs strong{font:700 34px/1.1 ui-rounded,-apple-system,sans-serif}.recs strong small{font-size:16px;font-weight:600}.meter{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin:6px 0 2px}.meter u{display:block;height:100%;border-radius:4px;background:var(--acc)}
 .dots10{display:flex;gap:4px;margin:2px 0}.dots10 i{width:9px;height:9px;border-radius:50%;background:var(--acc)}
 .used{margin:14px 0}
+.need{color:var(--acc)}

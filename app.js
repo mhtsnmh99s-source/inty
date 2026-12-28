@@ -244,7 +244,7 @@ function records() {
     if (i && dayNo(d) - dayNo(days[i - 1]) > 1) from = i;
     if (i - from + 1 >= run.n) run = { n: i - from + 1, a: days[from], b: d };
   });
-  const org = {}; state.entries.forEach(e => { const n = e.solo ? 1 : e.ejac.filter(x => x !== NONE.ejac).length; if (n) org[e.date] = (org[e.date] || 0) + n; });
+  const org = {}; state.entries.forEach(e => { const n = +(e.solo || e.ejac.some(x => x !== NONE.ejac)); if (n) org[e.date] = (org[e.date] || 0) + n; });
   const top = Object.entries(org).sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0], since = last ? dayNo(today) - dayNo(last) : 0;
   return { gap, run, top, since, last };
 }
@@ -403,17 +403,18 @@ function openOpt(key, name) {
 }
 const formOpen = () => sheets.some(s => s.form);
 const union = (a, b) => [...new Set([...a, ...b])];
+const hint = (filled, text, cls = "need") => filled ? "" : ` <small class="${cls}">${text}</small>`;
 const formHtml = () => `${head(draft.id ? "Wpis" : "Nowy wpis", `<button data-act="save">Zapisz</button>`)}<div>
 <h2>Dzień</h2><div class="chips" style="margin-bottom:10px">${[["Dziś", 0], ["Wczoraj", 1], ["Przedwczoraj", 2]].map(([n, k]) => `<button class="chip" data-act="date" data-v="${ago(k)}" aria-pressed="${draft.date === ago(k)}">${n}</button>`).join("")}</div><input id="f-date" type="date" aria-label="Dzień" max="${todayIso()}" value="${draft.date}">
-<h2>Pora dnia</h2><div class="chips">${PARTS.map(v => `<button class="chip" data-act="part" data-v="${v}" aria-pressed="${draft.part === v}">${v}</button>`).join("")}</div>
-<h2>Czas trwania <span id="dur-now" class="score">${draft.dur ? dur(draft.dur) : ""}</span></h2><div class="chips" style="margin-bottom:10px">${DURATIONS.map(d => `<button class="chip" data-act="dur" data-v="${d}" aria-pressed="${draft.dur === d}">${d} min</button>`).join("")}</div><input id="f-dur" type="number" inputmode="numeric" min="1" max="1440" placeholder="Inny czas w minutach" aria-label="Czas w minutach" value="${draft.dur || ""}">
-<h2>Gdzie</h2>${chipSet("place", union(state.lists.place, draft.place), draft.place)}
-<h2>Kto zainicjował</h2><div class="chips">${INITS.map(v => `<button class="chip" data-act="init" data-v="${v}" aria-pressed="${draft.init === v}">${v}</button>`).join("")}</div>
-<h2>Gra wstępna</h2>${chipSet("fore", union(state.lists.fore, draft.fore), draft.fore)}
-<h2>Pozycje</h2>${draft.pos.length ? `<div class="plist" style="margin-bottom:10px">${draft.pos.map(id => { const p = posById(id); return `<div class="pos">${picture(p)}<span><b>${esc(p.name)}</b></span><button class="x" data-act="unpick" data-v="${esc(id)}" aria-label="Usuń: ${esc(p.name)}">×</button></div>`; }).join("")}</div>` : ""}<button class="btn sec" data-act="picker">${draft.pos.length ? "Dodaj kolejne pozycje" : "Wybierz pozycje"}</button>
+<h2>Pora dnia${hint(draft.part, "domyślnie wieczór", "mut")}</h2><div class="chips">${PARTS.map(v => `<button class="chip" data-act="part" data-v="${v}" aria-pressed="${draft.part === v}">${v}</button>`).join("")}</div>
+<h2 data-need="dur">Czas trwania <span id="dur-now" class="score">${draft.dur ? dur(draft.dur) : hint(0, "wymagane")}</span></h2><div class="chips" style="margin-bottom:10px">${DURATIONS.map(d => `<button class="chip" data-act="dur" data-v="${d}" aria-pressed="${draft.dur === d}">${d} min</button>`).join("")}</div><input id="f-dur" type="number" inputmode="numeric" min="1" max="1440" placeholder="Inny czas w minutach" aria-label="Czas w minutach" value="${draft.dur || ""}">
+<h2 data-need="place">Gdzie${hint(draft.place.length, "wymagane")}</h2>${chipSet("place", union(state.lists.place, draft.place), draft.place)}
+<h2>Kto zainicjował${hint(draft.init, "domyślnie wspólnie", "mut")}</h2><div class="chips">${INITS.map(v => `<button class="chip" data-act="init" data-v="${v}" aria-pressed="${draft.init === v}">${v}</button>`).join("")}</div>
+<h2>Gra wstępna${hint(draft.fore.length, "domyślnie nie było", "mut")}</h2>${chipSet("fore", union(state.lists.fore, draft.fore), draft.fore)}
+<h2 data-need="pos">Pozycje${hint(draft.pos.length, "wymagane")}</h2>${draft.pos.length ? `<div class="plist" style="margin-bottom:10px">${draft.pos.map(id => { const p = posById(id); return `<div class="pos">${picture(p)}<span><b>${esc(p.name)}</b></span><button class="x" data-act="unpick" data-v="${esc(id)}" aria-label="Usuń: ${esc(p.name)}">×</button></div>`; }).join("")}</div>` : ""}<button class="btn sec" data-act="picker">${draft.pos.length ? "Dodaj kolejne pozycje" : "Wybierz pozycje"}</button>
 <h2>Gadżety</h2>${gearPick()}
 <h2>Miejsce ejakulacji</h2>${chipSet("ejac", union(state.lists.ejac, draft.ejac), draft.ejac)}
-<h2>Ocena <span class="score">${draft.rating ? draft.rating + "/10" : ""}</span></h2><div class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-act="rate" data-v="${i + 1}" class="${i < draft.rating ? "on" : ""}" aria-label="${i + 1} na 10: ${RATINGS[i][1]}">${STAR}</button>`).join("")}</div><p class="verdict" role="status">${draft.rating ? `<span aria-hidden="true">${RATINGS[draft.rating - 1][0]}</span> ${RATINGS[draft.rating - 1][1]}` : ""}</p>
+<h2 data-need="rating">Ocena <span class="score">${draft.rating ? draft.rating + "/10" : hint(0, "wymagane")}</span></h2><div class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-act="rate" data-v="${i + 1}" class="${i < draft.rating ? "on" : ""}" aria-label="${i + 1} na 10: ${RATINGS[i][1]}">${STAR}</button>`).join("")}</div><p class="verdict" role="status">${draft.rating ? `<span aria-hidden="true">${RATINGS[draft.rating - 1][0]}</span> ${RATINGS[draft.rating - 1][1]}` : ""}</p>
 <h2>Notatka</h2><textarea id="f-note" aria-label="Notatka" placeholder="Opcjonalnie">${esc(draft.note)}</textarea>
 <div class="stack"><button class="btn" data-act="save">Zapisz</button>${draft.id ? `<button class="btn txt" data-act="del">Usuń wpis</button>` : ""}</div></div>`;
 const blank = (date, min = null) => ({ id: "", date, part: "", place: [], init: "", fore: [], pos: date === todayIso() && todayPick() ? [todayPick()] : [], ejac: [], gear: [], dur: min, rating: 0, note: "" });
@@ -506,7 +507,7 @@ async function eraseAll() {
   try { await write((k, im) => { k.clear(); im.clear(); }); } catch { toast("Nie udało się usunąć danych."); return false; }
   state = emptyState(); images = {}; game = null; lock = null; toast("Usunięto dane"); return true;
 }
-function pickOption(key, v) { const none = NONE[key]; draft[key] = toggle(draft[key].filter(x => v === none ? x === v : x !== none), v); draw(); }
+function pickOption(key, v) { if (key === "ejac") { draft.ejac = draft.ejac.length === 1 && draft.ejac[0] === v ? [] : [v]; return draw(); } const none = NONE[key]; draft[key] = toggle(draft[key].filter(x => v === none ? x === v : x !== none), v); draw(); }
 const acts = {
   tab: v => { ui.tab = v; ui.q = ""; ui.open = []; render(); scrollTo(0, 0); },
   month: v => { shift("y", "m", +v); render(); },
@@ -561,7 +562,7 @@ const acts = {
       if (old && old !== name) s.entries.forEach(e => { e[key] = merge(e[key].map(x => x === old ? name : x), []); });
     });
     saving = false; if (!ok) return;
-    if (!old && formOpen()) { draft[key] = [...draft[key].filter(x => x !== NONE[key]), name]; keepDraft(); }
+    if (!old && formOpen()) { draft[key] = key === "ejac" ? [name] : [...draft[key].filter(x => x !== NONE[key]), name]; keepDraft(); }
     closeSheet(); toast("Zapisano");
   },
   delopt: async () => { if (await removeOpt(optForm.key, optForm.old)) closeSheet(); },
@@ -590,8 +591,10 @@ const acts = {
     if (saving) return;
     if (!/^\d{4}-\d\d-\d\d$/.test(draft.date) || draft.date > todayIso()) return toast("Wybierz dzień, najpóźniej dzisiejszy.");
     if (draft.dur !== null && !(Number.isInteger(draft.dur) && draft.dur >= 1 && draft.dur <= 1440)) return toast("Podaj czas od 1 do 1440 minut.");
+    const miss = [["dur", "czas trwania", draft.dur], ["place", "miejsce", draft.place.length], ["pos", "pozycję", draft.pos.length], ["rating", "ocenę", draft.rating]].filter(x => !x[2]);
+    if (miss.length) { sheets.at(-1).el.querySelector(`[data-need="${miss[0][0]}"]`).scrollIntoView({ block: "center" }); return toast(`Uzupełnij: ${miss.map(x => x[1]).join(", ")}.`); }
     saving = true;
-    const e = { ...draft, id: draft.id || uid(), note: draft.note.trim() };
+    const e = { ...draft, id: draft.id || uid(), note: draft.note.trim(), part: draft.part || "Wieczór", init: draft.init || "Wspólnie", fore: draft.fore.length ? draft.fore : [NONE.fore] };
     const ok = await commit(s => { const i = s.entries.findIndex(x => x.id === e.id); i < 0 ? s.entries.push(e) : s.entries[i] = e; if (s.pick && e.pos.includes(s.pick.id)) delete s.pick; }, kv => kv.delete("draft"));
     saving = false; if (!ok) return;
     ui.day = e.date; ui.y = +e.date.slice(0, 4); ui.m = +e.date.slice(5, 7) - 1; closeSheet(); toast("Zapisano");
@@ -680,7 +683,7 @@ document.addEventListener("input", e => {
   if (id === "f-date") draft.date = value;
   if (id === "s-date") soloForm.date = value;
   if (id === "f-note") { draft.note = value; keepDraft(); }
-  if (id === "f-dur") { draft.dur = value === "" ? null : +value; $("#dur-now").textContent = draft.dur > 0 ? dur(draft.dur) : ""; e.target.closest(".sheet").querySelectorAll('[data-act="dur"]').forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === draft.dur)); }
+  if (id === "f-dur") { draft.dur = value === "" ? null : +value; $("#dur-now").innerHTML = draft.dur > 0 ? dur(draft.dur) : hint(0, "wymagane"); e.target.closest(".sheet").querySelectorAll('[data-act="dur"]').forEach(b => b.setAttribute("aria-pressed", +b.dataset.v === draft.dur)); }
 });
 document.addEventListener("change", async e => {
   if (/^f-/.test(e.target.id)) { keepDraft(); if (e.target.id === "f-date") draw(); return; }
