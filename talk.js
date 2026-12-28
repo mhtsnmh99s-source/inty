@@ -276,6 +276,41 @@ W jakim nowym miejscu chcesz się ze mną kochać?
 O jakiej naszej nocy marzysz, choć jeszcze się nie wydarzyła?
 Co chcesz, żeby czekało na Ciebie w sypialni, gdy wrócisz jutro do domu?
 Gdybyśmy mieli cały dzień nie wychodzić z łóżka, jaki jest plan?`],
+c: ["Dzieci i rodzina", "🏡", `Jaką wartość najbardziej chcesz przekazać dzieciom?
+Jaka moja cecha będzie dla dziecka najpiękniejszym prezentem?
+Którą swoją cechę chcesz zobaczyć w dziecku?
+Jaką bajkę z dzieciństwa warto czytać kolejnym pokoleniom?
+Jaki rodzinny zwyczaj chcesz przekazać dalej?
+Co znaczy dla Ciebie słowo „rodzina”?
+Jak wygląda idealna rodzinna niedziela?
+Czego dziecko może nauczyć się, patrząc na nas?
+Co chcesz, żeby dziecko zawsze o nas wiedziało?
+W czym uzupełniamy się jako mama i tata?
+Jakie wspomnienie z dzieciństwa chcesz podarować także dziecku?
+Jaką kołysankę pamiętasz? Zanuć mi kawałek.
+Jaka zabawa z dzieckiem sprawi Ci najwięcej radości?
+Co dziecko odziedziczy po Tobie, a co po mnie? Zgadujmy.
+Jakie imię ma dla Ciebie piękne znaczenie?
+Jak chcesz pokazywać dziecku, że się kochamy?
+Jaka rodzinna podróż Ci się marzy?
+Co w Twoim domu rodzinnym dawało Ci poczucie ciepła?
+Czego dzieci mogą nauczyć nas, dorosłych?
+Jaki zapach albo smak ma się dziecku kojarzyć z naszym domem?
+Jak dbamy o nas dwoje, gdy w domu są dzieci?
+Jaką rodzinną tradycję świąteczną tworzymy tylko po swojemu?
+Jakie zdanie każde dziecko powinno słyszeć codziennie?
+Co rozczula Cię, gdy widzisz mnie z dzieckiem?
+Kto z nas pierwszy ulegnie prośbie o jeszcze jedną bajkę?
+Co jest dla Ciebie najpiękniejsze w byciu rodzicem?
+Jak wspieramy dziecko, gdy wybierze zupełnie inną drogę niż nasza?
+Co napiszesz w liście do dziecka na osiemnaste urodziny?
+Jaką historię o nas opowiemy dzieciom jako pierwszą?
+Jak ma wyglądać nasz stół, gdy usiądzie przy nim cała rodzina?
+Czego nauczyli Cię rodzice lub dziadkowie, a Ty chcesz podać to dalej?
+Jaki wieczorny rytuał jest najlepszy dla całej rodziny?
+Jakimi dziadkami kiedyś będziemy?
+Po czym poznać szczęśliwy dom?
+Za co chcesz mi podziękować, gdy myślisz o naszej rodzinie?`],
 d: ["Wdzięczność", "🌻", `Za co z dzisiejszego dnia możesz mi podziękować?
 Jaka moja cecha ułatwia Ci życie?
 Co robię dobrze, choć wcale tego nie zauważam?
