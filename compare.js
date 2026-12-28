@@ -28,9 +28,10 @@ const FACETS = {
 };
 const facetName = (f, v) => FACETS[f][2]?.(v) || v;
 const cmpMetrics = () => Object.entries(METRICS).filter(([k]) => k !== "solo" || !cmp.filter);
-function cmpEntries() {
-  if (!cmp.filter) return state.entries;
-  const i = cmp.filter.indexOf(":"), f = cmp.filter.slice(0, i), v = cmp.filter.slice(i + 1);
+const cmpEntries = () => entriesWith(cmp.filter);
+function entriesWith(filter) {
+  if (!filter) return state.entries;
+  const i = filter.indexOf(":"), f = filter.slice(0, i), v = filter.slice(i + 1);
   return state.entries.filter(e => !e.solo && FACETS[f][1](e).includes(v));
 }
 /* Okres to numer kolejny roku, kwartału albo miesiąca. */
@@ -48,9 +49,9 @@ function cmpCut() { const n = UNITS[cmp.unit][1], t = todayIso(), now = unitNow(
 
 const pick = (id, value, options, label) => `<div class="pickbox"><select data-cmp="${id}" aria-label="${label}">${options}</select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div>`;
 const opt = (v, n, on) => `<option value="${esc(v)}"${on ? " selected" : ""}>${esc(n)}</option>`;
-function filterPick() {
+function filterPick(id, value) {
   const es = sexOnly(state.entries);
-  return pick("filter", cmp.filter, opt("", "Wszystkie wpisy", !cmp.filter) + Object.entries(FACETS).map(([f, [n, get]]) => { const vs = tally(es.flatMap(get)); return vs.length ? `<optgroup label="${n}">${vs.map(([v]) => opt(`${f}:${v}`, facetName(f, v), cmp.filter === `${f}:${v}`)).join("")}</optgroup>` : ""; }).join(""), "Tylko wpisy, w których jest");
+  return pick(id, value, opt("", "Wszystkie wpisy", !value) + Object.entries(FACETS).map(([f, [n, get]]) => { const vs = tally(es.flatMap(get)); return vs.length ? `<optgroup label="${n}">${vs.map(([v]) => opt(`${f}:${v}`, facetName(f, v), value === `${f}:${v}`)).join("")}</optgroup>` : ""; }).join(""), "Tylko wpisy, w których jest");
 }
 const metricPick = () => pick("metric", cmp.metric, cmpMetrics().map(([k, [n]]) => opt(k, n, k === cmp.metric)).join(""), "Co porównać");
 const show = (k, n) => n === null ? "–" : METRICS[k][2](n);
@@ -61,11 +62,12 @@ function diffText(k, a, b) {
   return `${d > 0 ? "▲" : "▼"} ${METRICS[k][2](Math.abs(r))} ${d > 0 ? "więcej" : "mniej"}${pct}`;
 }
 // Dwa zestawy słupków obok siebie. Czas w minutach nie mieści się nad słupkiem, więc od 100 min wykres liczy w godzinach.
-function pairChart(k, rows, names) {
+function pairChart(k, rows, names, flip) {
+  const [ca, cb] = flip ? ["", "alone"] : ["alone", ""];
   const all = rows.flatMap(r => [r[1], r[2]]).filter(n => n !== null), max = Math.max(...all, 0); if (!max) return `<p class="mut">Brak danych w tych okresach.</p>`;
   const hours = isTime(k) && max >= 100, text = n => hours ? dec(n / 60) : k === "rate" ? dec(n) : String(Math.round(n));
-  return `<div class="card"><div class="cols">${rows.map(([l, a, b, full]) => `<div role="img" aria-label="${full || l}: ${names[0]} ${show(k, a)}, ${names[1]} ${show(k, b)}"><span>${[[a, "alone"], [b, ""]].map(([n, c]) => `<span>${n ? `<b>${text(n)}</b><u class="${c}" style="height:${n / max * 120}px"></u>` : ""}</span>`).join("")}</span><small>${l}</small></div>`).join("")}</div>
-  <p class="mut key legend"><i class="alone"></i>${names[0]} <i></i>${names[1]}</p>${isTime(k) ? `<p class="mut unit">${hours ? "w godzinach" : "w minutach"}</p>` : ""}</div>`;
+  return `<div class="card"><div class="cols">${rows.map(([l, a, b, full]) => `<div role="img" aria-label="${full || l}: ${names[0]} ${show(k, a)}, ${names[1]} ${show(k, b)}"><span>${[[a, ca], [b, cb]].map(([n, c]) => `<span>${n ? `<b>${text(n)}</b><u class="${c}" style="height:${n / max * 120}px"></u>` : ""}</span>`).join("")}</span><small>${l}</small></div>`).join("")}</div>
+  <p class="mut key legend"><i class="${ca}"></i>${names[0]} <i class="${cb}"></i>${names[1]}</p>${isTime(k) ? `<p class="mut unit">${hours ? "w godzinach" : "w minutach"}</p>` : ""}</div>`;
 }
 // Paski w dwie strony: lewa strona to pierwszy okres, prawa drugi.
 const duel = (rows, text) => `<ul class="duel">${rows.map(([n, a, b, max, k]) => `<li><div><b>${text(a, k)}</b><span>${esc(n)}</span><b>${text(b, k)}</b></div><div aria-hidden="true"><u class="alone" style="width:${max ? (a || 0) / max * 100 : 0}%"></u><u style="width:${max ? (b || 0) / max * 100 : 0}%"></u></div></li>`).join("")}</ul>`;
@@ -101,7 +103,7 @@ function monthsHtml() {
   <h2>Rekordowe miesiące</h2><div class="card best">${cmpMetrics().map(([m, [t, g]]) => { const r = ranked(g)[0]; return `<div class="row"><span>${t}</span><span>${r ? `<b>${show(m, r[1])}</b><span class="mut">${monthName(r[0])}</span>` : `<span class="mut">–</span>`}</span></div>`; }).join("")}</div>`;
 }
 const cmpHtml = () => `${head("Porównaj", "", "Zamknij")}<div>${state.entries.length ? `<div class="seg">${[["two", "Dwa okresy"], ["months", "Wszystkie miesiące"]].map(([v, n]) => `<button data-act="cmpmode" data-v="${v}" aria-pressed="${cmp.mode === v}">${n}</button>`).join("")}</div>
-  <div class="picks"><label><span class="mut">Co porównać</span>${metricPick()}</label><label><span class="mut">Tylko wpisy, w których jest</span>${filterPick()}</label></div>${cmp.mode === "two" ? twoHtml() : monthsHtml()}` : `<p class="mut">Porównania pojawią się po dodaniu pierwszego wpisu.</p>`}</div>`;
+  <div class="picks"><label><span class="mut">Co porównać</span>${metricPick()}</label><label><span class="mut">Tylko wpisy, w których jest</span>${filterPick("filter", cmp.filter)}</label></div>${cmp.mode === "two" ? twoHtml() : monthsHtml()}` : `<p class="mut">Porównania pojawią się po dodaniu pierwszego wpisu.</p>`}</div>`;
 const cmpActs = {
   compare: () => { if (cmp.b === null) cmpUnit(cmp.unit); if (cmp.filter && !cmpEntries().length) cmp.filter = ""; openSheet({ html: cmpHtml }); },
   cmpmode: v => { cmp.mode = v; draw(); }, cmpunit: v => { cmpUnit(v); draw(); }, cmpsame: () => { cmp.same = !cmp.same; draw(); }, cmpmore: () => { cmp.open = !cmp.open; draw(); },
@@ -109,6 +111,8 @@ const cmpActs = {
   cmpcell: v => { cmp.mode = "two"; cmp.unit = "month"; cmp.b = +v; cmp.a = v - 12; draw(); sheets.at(-1).el.scrollTop = 0; },
 };
 function cmpChange(id, v) {
+  if (id === "r-year") { recapYear = +v; return draw(); }
+  if (id === "s-filter" || id === "s-sort") { find[id.slice(2)] = v; return drawFound(); }
   cmp[id] = id === "a" || id === "b" ? +v : v; if (id === "facet") cmp.open = false;
   if (cmp.filter && cmp.metric === "solo") cmp.metric = "sex"; draw();
 }

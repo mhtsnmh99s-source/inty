@@ -145,3 +145,8 @@ h2 small{font-size:14px;font-weight:400}.recs{display:grid;grid-template-columns
 @keyframes pulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 55%,transparent)}45%{transform:scale(1.03)}80%{box-shadow:0 0 0 13px transparent}}
 @media(prefers-reduced-motion:reduce){.pulse{animation:none}}
 .pools button{display:grid;place-content:center;justify-items:center;line-height:1.2;padding:7px 2px;font-size:14px}.pools small{font-size:13px;font-weight:400;color:var(--mut)}
+.remind .row{align-items:flex-start;gap:14px;justify-content:flex-start}.remind p{margin:4px 0 0}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}.cmpbtn .ico{width:44px;height:44px}
+.todo{margin-top:10px;padding:8px 12px;border-radius:12px;background:var(--soft);font-size:14px;font-weight:600}.fdate{margin:14px 0 -4px}
+.recap{margin:14px 0 10px;padding:30px 20px;border-radius:28px;text-align:center;display:grid;gap:4px;background:linear-gradient(150deg,var(--acc),color-mix(in srgb,var(--acc) 72%,var(--on)));color:var(--on)}.recap b{font-size:22px}.recap strong{font:800 84px/1 ui-rounded,-apple-system,sans-serif}.recap em{font-style:normal;font-weight:650;margin-top:8px}.recapline{text-align:center;margin:12px 0}
+.star{text-align:center}.star .big{margin:0 0 12px}.star strong{display:block;font-size:22px}.emo{font-style:normal;margin-right:10px}
+.cmpbtn>.ico{flex:none}.recap+.kpi strong{font-size:22px;white-space:nowrap}

@@ -192,7 +192,7 @@ function homeView() {
   <p class="mut">${t ? "Czas biegnie także po zamknięciu aplikacji." : "Stop zapisze czas i otworzy wpis do uzupełnienia."}</p>
   ${t ? `<button class="btn txt" data-act="cancel">Anuluj pomiar</button>` : `<button class="btn sec" data-act="manual">Dodaj wpis bez stopera</button>`}</section>
   ${todayPick() ? `<div class="card"><div class="row"><div><span class="mut">Wylosowana na dziś</span><br><strong>${esc(posById(todayPick()).name)}</strong></div><button class="chip" data-act="untake">Usuń</button></div></div>` : ""}
-  ${banner()}<div class="row"><h2>Ostatnie wpisy</h2><span class="mut">seks w tym miesiącu: ${month}</span></div>
+  ${banner()}${reminders()}<div class="row"><h2>Ostatnie wpisy</h2>${state.entries.length ? `<button class="chip" data-act="search">🔍 Szukaj</button>` : ""}</div><p class="mut" style="margin:0">Seks w tym miesiącu: ${month}</p>
   ${last.map(e => `<p class="mut" style="margin:14px 0 -4px">${niceDate(e.date)}</p>${entryCard(e)}`).join("") || `<p class="mut">Nic tu jeszcze nie ma.</p>`}`;
 }
 setInterval(() => { const c = $("#clock"); if (c && state.timer) c.textContent = clock(Date.now() - state.timer); }, 500);
@@ -205,7 +205,7 @@ function entryCard(e) {
   return `<button class="card" data-act="edit" data-v="${esc(e.id)}"><div class="row"><strong>${esc(e.place.join(", ") || "Bez miejsca")}</strong>${e.rating ? `<span class="score">${RATINGS[e.rating - 1][0]} ${e.rating}/10</span>` : ""}</div>
   <div class="mut">${[e.part, e.dur && dur(e.dur), e.ejac.join(", ")].filter(Boolean).map(esc).join(" · ")}</div>
   ${e.kind.length ? `<div class="mut">Stosunek: ${esc(e.kind.join(", ").toLowerCase())}</div>` : ""}${e.init ? `<div class="mut">Inicjatywa: ${esc(e.init.toLowerCase())}</div>` : ""}${e.fore.length ? `<div class="mut">Gra wstępna: ${esc(e.fore.join(", ").toLowerCase())}</div>` : ""}
-  ${e.pos.length ? `<div class="mini">${e.pos.map(posById).map(p => `<div>${picture(p)}<span>${esc(p.name)}</span></div>`).join("")}</div>` : ""}${e.gear.length ? `<div class="mini tiny">${e.gear.map(gadgetById).map(g => `<div>${picture(g)}<span>${esc(g.name)}</span></div>`).join("")}</div>` : ""}${e.note ? `<p class="mut">${esc(e.note)}</p>` : ""}</button>`;
+  ${e.pos.length ? `<div class="mini">${e.pos.map(posById).map(p => `<div>${picture(p)}<span>${esc(p.name)}</span></div>`).join("")}</div>` : ""}${e.gear.length ? `<div class="mini tiny">${e.gear.map(gadgetById).map(g => `<div>${picture(g)}<span>${esc(g.name)}</span></div>`).join("")}</div>` : ""}${e.note ? `<p class="mut">${esc(e.note)}</p>` : ""}${missing(e).length ? `<div class="todo">Uzupełnij: ${missing(e).map(x => x[1]).join(", ")}</div>` : ""}</button>`;
 }
 function calView() {
   const { y, m } = ui, today = todayIso(), n = new Date(y, m + 1, 0).getDate(), lead = (new Date(y, m, 1).getDay() + 6) % 7;
@@ -223,7 +223,7 @@ function calView() {
   <div class="cal">${cells}</div>${total || solos ? `<p class="mut key">${HEART} Seks ${SOLO} Masturbacja</p>` : ""}
   ${ui.day !== today || iso(y, m, 1).slice(0, 7) !== today.slice(0, 7) ? `<button class="chip" data-act="today">Wróć do dziś</button>` : ""}
   <h2>${niceDate(ui.day)}</h2>${list.map(entryCard).join("") || `<p class="mut">Nic tu jeszcze nie ma.</p>`}
-  <button class="btn" data-act="new">Dodaj wpis</button>`;
+  <div class="stack"><button class="btn" data-act="new">Dodaj wpis</button>${state.entries.length ? `<button class="btn sec" data-act="search">Szukaj wpisów</button>` : ""}</div>`;
 }
 
 /* ---------- statystyki ---------- */
@@ -286,6 +286,7 @@ function statsView() {
   return `<h1>Statystyki</h1><div class="seg">${[["month","Miesiąc"],["year","Rok"],["all","Wszystko"]].map(([v, n]) => `<button data-act="span" data-v="${v}" aria-pressed="${v === span}">${n}</button>`).join("")}</div>
   ${span === "all" ? "" : `<div class="row" style="margin-bottom:12px"><button class="icon" data-act="period" data-v="-1" aria-label="Poprzedni okres">‹</button><strong>${span === "month" ? MONTHS[sm] + " " : ""}${sy}</strong><button class="icon" data-act="period" data-v="1" aria-label="Następny okres" ${atEnd ? "disabled" : ""}>›</button></div>`}
   <button class="card cmpbtn" data-act="compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M10 20V8M15 20v-9M20 20V4"/></svg><span><strong>Porównaj</strong><span class="mut">Rok do roku, miesiąc do miesiąca</span></span><i aria-hidden="true">›</i></button>
+  ${state.entries.length ? `<button class="card cmpbtn" data-act="recap"><span class="ico" aria-hidden="true">🏆</span><span><strong>Podsumowanie roku</strong><span class="mut">Najważniejsze liczby i rekordy</span></span><i aria-hidden="true">›</i></button>` : ""}
   <div class="kpi"><div class="card hero"><strong>${es.length}</strong><span class="mut">seks</span></div>
   <div class="card hero alone"><strong>${solos}</strong><span class="mut">masturbacja</span></div>
   <div class="card"><strong>${ds.length ? dur(ds.reduce((a, b) => a + b, 0)) : "–"}</strong><span class="mut">łączny czas</span></div>
@@ -365,7 +366,7 @@ const setView = () => `<h1>Dane</h1><div class="card"><strong>Wszystko jest tylk
 <h2>Edytuj kafelki</h2><p class="mut">Zmiana nazw, usuwanie i zdjęcia gadżetów.</p><div class="opts">${[["opts", "place", "Miejsca", state.lists.place.length], ["opts", "fore", "Gra wstępna", state.lists.fore.length], ["opts", "ejac", "Miejsca ejakulacji", state.lists.ejac.length], ["gears", "", "Gadżety", state.gadgets.filter(g => !g.off).length]].map(([a, v, n, k]) => `<button data-act="${a}" data-v="${v}"><span style="flex:1">${n}</span><span class="mut">${k} ›</span></button>`).join("")}</div>
 <h2>Blokada PIN</h2><p class="mut">${lock ? "Włączona. Aplikacja pyta o PIN po uruchomieniu i po 30 sekundach w tle." : "Wyłączona. Każdy, kto odblokuje telefon, może otworzyć aplikację."} PIN-u nie da się odzyskać, można tylko usunąć dane i wczytać kopię.${lock ? "" : " Po włączeniu PIN-u możesz dodać Face ID."}</p>
 <div class="stack" style="margin-bottom:28px">${lock ? `${PREVIEW ? `<p class="mut">Face ID działa tylko w aplikacji zainstalowanej na iPhonie.</p>` : lock.bio ? `<button class="btn sec" data-act="biooff">Wyłącz Face ID</button>` : `<button class="btn" data-act="bioon">Włącz Face ID</button>`}<button class="btn sec" data-act="pinchange">Zmień PIN</button><button class="btn txt" data-act="pinoff">Wyłącz blokadę</button>` : `<button class="btn sec" data-act="pinon">Włącz blokadę PIN</button>`}</div>
-<h2>Kopia zapasowa</h2><div class="stack">${PREVIEW ? `<p class="mut">Zapis kopii do pliku działa w wersji zainstalowanej, nie w podglądzie.</p>` : `<button class="btn" data-act="export">Zapisz kopię</button>`}<label class="btn sec">Wczytaj kopię<input id="import" type="file" hidden></label><button class="btn txt" data-act="wipe">Usuń wszystkie dane</button></div>`;
+<h2>Kopia zapasowa</h2>${state.entries.length ? `<p class="mut">${backupLine()}</p>` : ""}<div class="stack">${PREVIEW ? `<p class="mut">Zapis kopii do pliku działa w wersji zainstalowanej, nie w podglądzie.</p>` : `<button class="btn" data-act="export">Zapisz kopię</button>`}<label class="btn sec">Wczytaj kopię<input id="import" type="file" hidden></label><button class="btn txt" data-act="wipe">Usuń wszystkie dane</button></div>`;
 
 function render() {
   $("#view").innerHTML = { home: homeView, cal: calView, stats: statsView, game: gameView, pos: posView, set: setView }[ui.tab]();
@@ -496,7 +497,7 @@ const exportHtml = () => `${head("Kopia zapasowa", "", backup ? "Gotowe" : "Anul
 async function makeBackup(pass) {
   const sheet = sheets.at(-1), same = () => sheets.at(-1) === sheet; working = true; draw();
   try {
-    const text = JSON.stringify({ app: "intymnik", v: 3, state, images }), n = x => Object.keys(x).length, cnt = [state.entries.length, state.custom.length, n(images)].join();
+    const text = JSON.stringify({ app: "intymnik", v: 3, made: todayIso(), state, images }), n = x => Object.keys(x).length, cnt = [state.entries.length, state.custom.length, n(images)].join();
     const bytes = pass ? await encryptBackup(text, pass) : text, back = pass ? await decryptBackup(bytes, pass) : text, b = readBackup(JSON.parse(back));
     if (back !== text || [b.next.entries.length, b.next.custom.length, n(b.pics)].join() !== cnt) throw 0;
     if (same()) backup = new File([bytes], `kopia-${todayIso()}.${pass ? "inty" : "json"}`, { type: pass ? "application/octet-stream" : "application/json" });
@@ -514,8 +515,9 @@ async function eraseAll() {
   state = emptyState(); images = {}; game = null; lock = null; toast("Usunięto dane"); return true;
 }
 function pickOption(key, v) { if (key === "ejac") { draft.ejac = draft.ejac.length === 1 && draft.ejac[0] === v ? [] : [v]; return draw(); } const none = NONE[key]; draft[key] = toggle(draft[key].filter(x => v === none ? x === v : x !== none), v); draw(); }
+async function savedBackup() { if (await commit(s => { s.backupAt = todayIso(); delete s.backupLater; })) toast("Zapisano kopię"); }
 const acts = {
-  ...cmpActs,
+  ...cmpActs, ...extraActs,
   tab: v => { ui.tab = v; ui.q = ""; ui.open = []; render(); scrollTo(0, 0); },
   month: v => { shift("y", "m", +v); render(); },
   span: v => { ui.span = v; render(); },
@@ -599,7 +601,7 @@ const acts = {
     if (saving) return;
     if (!/^\d{4}-\d\d-\d\d$/.test(draft.date) || draft.date > todayIso()) return toast("Wybierz dzień, najpóźniej dzisiejszy.");
     if (draft.dur !== null && !(Number.isInteger(draft.dur) && draft.dur >= 1 && draft.dur <= 1440)) return toast("Podaj czas od 1 do 1440 minut.");
-    const miss = [["dur", "czas trwania", draft.dur], ["place", "miejsce", draft.place.length], ["pos", "pozycję", draft.pos.length], ["kind", "rodzaj stosunku", draft.kind.length], ["rating", "ocenę", draft.rating]].filter(x => !x[2]);
+    const miss = missing(draft);
     if (miss.length) { sheets.at(-1).el.querySelector(`[data-need="${miss[0][0]}"]`).scrollIntoView({ block: "center" }); return toast(`Uzupełnij: ${miss.map(x => x[1]).join(", ")}.`); }
     saving = true;
     const e = { ...draft, id: draft.id || uid(), note: draft.note.trim(), part: draft.part || "Wieczór", init: draft.init || "Wspólnie", fore: draft.fore.length ? draft.fore : [NONE.fore] };
@@ -672,8 +674,8 @@ const acts = {
   plainexport: async () => { if (await ask("Każdy, kto dostanie ten plik, zobaczy wpisy i zdjęcia. Zapisać bez hasła?", "Zapisz bez hasła")) makeBackup(""); },
   savefile: async () => {
     const file = backup; if (!file) return;
-    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === "AbortError") return; } }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return savedBackup(); } catch (e) { if (e.name === "AbortError") return; } }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); await savedBackup();
   },
   pwok: async () => {
     if (saving) return; saving = true; const s = sheets.at(-1); toast("Odszyfrowuję…");
@@ -685,6 +687,7 @@ const acts = {
 document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (!b || b.disabled || !ready) return; acts[b.dataset.act](b.dataset.v); if (["part","fore","init","kind","place","ejac","dur","rate","unpick","gear","date"].includes(b.dataset.act)) keepDraft(); });
 document.addEventListener("input", e => {
   const { id, value } = e.target;
+  if (id === "s-q") { find.q = value; drawFound(); }
   if (id === "q") { ui.q = value; drawGrid(); }
   if (id === "o-name") optForm.name = value;
   if (id === "g-name") gearForm.name = value;
@@ -725,7 +728,7 @@ function readBackup(b) {
   const edits = Object.fromEntries(Object.entries(s.edits || {}).filter(([k, p]) => p?.name && BASE_POSITIONS.some(b => b.id === k)).map(([k, p]) => [k, { name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }]));
   const gadgets = Array.isArray(s.gadgets) ? s.gadgets.filter(g => g?.id && g.name).map(g => ({ id: String(g.id), name: String(g.name), ...(g.off ? { off: true } : {}) })) : emptyState().gadgets;
   const pics = Object.fromEntries(Object.entries(b.images || {}).filter(([k, v]) => !OLD_PIC.test(k) && typeof v === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v)));
-  return { next: { entries, favs: strs(s.favs), custom, lists: s.lists ? { place: merge(strs(s.lists.place), []), ejac: merge(strs(s.lists.ejac), []), fore: s.lists.fore ? merge(strs(s.lists.fore), []) : [...FORE] } : oldLists({ places: strs(s.places), ejac: strs(s.ejac) }), edits, hidden: strs(s.hidden), gadgets, look: validLook(s.look) }, pics };
+  return { next: { entries, favs: strs(s.favs), custom, lists: s.lists ? { place: merge(strs(s.lists.place), []), ejac: merge(strs(s.lists.ejac), []), fore: s.lists.fore ? merge(strs(s.lists.fore), []) : [...FORE] } : oldLists({ places: strs(s.places), ejac: strs(s.ejac) }), edits, hidden: strs(s.hidden), gadgets, look: validLook(s.look), ...(/^\d{4}-\d\d-\d\d$/.test(b.made) ? { backupAt: b.made } : {}) }, pics };
 }
 $("#view").innerHTML = `<p class="mut" role="status">Wczytuję dane…</p>`;
 load().catch(e => { if (!PREVIEW) throw e; db = null; }).then(() => { ready = true; applyLook(state.look); lockNow(); render(); dropOldPics(); if (savedDraft) openForm(savedDraft, false); navigator.storage?.persist?.().catch(() => {}); })
