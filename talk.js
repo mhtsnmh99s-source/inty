@@ -70,7 +70,12 @@ Za jaką decyzję dziękujesz dziś sobie sprzed lat?
 Co w naszym związku daje Ci najwięcej siły?
 Jaki talent w sobie chcesz jeszcze rozwinąć?
 Co znaczy dla Ciebie słowo „razem”?
-Jaki mój sposób okazywania miłości trafia do Ciebie najmocniej?`],
+Jaki mój sposób okazywania miłości trafia do Ciebie najmocniej?
+Kiedy czujesz, że naprawdę Cię pragnę?
+Co dzieje się w Twoim ciele, gdy patrzę na Ciebie trochę za długo?
+Jakie pragnienie najłatwiej wyznać mi po ciemku?
+Co sprawia, że przy mnie puszczają Ci wszystkie hamulce?
+Kiedy najbardziej chcesz, żeby zamiast słów był już tylko mój pocałunek?`],
 f: ["Filozoficzne", "🌌", `Czy miłość to uczucie, czy decyzja podejmowana codziennie?
 Czy ludzie naprawdę się zmieniają, czy tylko lepiej siebie poznają?
 Co jest ważniejsze: być szczęśliwie razem czy razem dojrzewać?
@@ -135,7 +140,12 @@ Czy najlepsze chwile dzieją się przypadkiem, czy dlatego, że je zauważamy?
 Czym jest dla Ciebie bogactwo, jeśli nie liczymy pieniędzy?
 Dobroć to Twoja supermoc. Jak jej jutro używasz?
 Czy można nauczyć się zachwytu?
-Co czyni życie pięknym, nawet gdy nie jest idealne?`],
+Co czyni życie pięknym, nawet gdy nie jest idealne?
+Co jest bardziej kuszące: to, co widać, czy to, co zostaje pod ubraniem?
+Czy pożądanie zaczyna się w ciele, czy w głowie? Gdzie zaczyna się u Ciebie?
+Czy czekanie zwiększa ochotę? Ile wytrzymasz, jeśli zacznę teraz?
+Gdzie dokładnie kończy się czułość, a zaczyna pokusa? Pokaż mi to miejsce.
+Gdyby dziś obowiązywała tylko jedna zasada: „żadnych zasad”, co robimy najpierw?`],
 r: ["Romantyczne", "❤️", `Co pierwsze przyszło Ci do głowy, gdy się poznaliśmy?
 Po czym poznajesz, że to między nami jest poważne?
 Który nasz pocałunek pamiętasz najlepiej?
@@ -190,7 +200,12 @@ Za co chcesz mi dziś podziękować?
 Po jakim geście poznajesz, że kocham Cię po uszy?
 Jaką porą roku jest teraz nasza miłość?
 Co czujesz, gdy widzisz mnie po całym dniu?
-Jaki toast wznosisz za nas?`],
+Jaki toast wznosisz za nas?
+Gdzie całujesz mnie najpierw, jeśli mamy przed sobą całą noc?
+Jak wygląda wieczór, w którym uwodzisz mnie od nowa?
+Co szepczesz mi do ucha w restauracji, żebyśmy nie doczekali deseru?
+Jak rozbierasz mnie, gdy nigdzie nam się nie śpieszy?
+Który mój pocałunek sprawia, że miękną Ci kolana?`],
 p: ["Wspomnienia", "📸", `Co najlepiej pamiętasz z naszej pierwszej randki?
 Jakie były Twoje pierwsze myśli po naszym pierwszym pocałunku?
 Która nasza przygoda nadaje się na opowieść dla wnuków?
@@ -220,7 +235,12 @@ Jaki zapach przenosi Cię do najlepszych lat?
 Który nasz taniec był najlepszy, nawet jeśli to było w kuchni?
 Kiedy najbardziej było widać, że jesteśmy świetnym zespołem?
 Jakie nasze pierwsze wspólne zdjęcie pamiętasz?
-Które wspomnienie z nami włączasz sobie w gorszy dzień?`],
+Które wspomnienie z nami włączasz sobie w gorszy dzień?
+Która nasza noc wraca do Ciebie w myślach najczęściej?
+Kiedy tak bardzo nie mogliśmy się od siebie oderwać, że reszta świata poczekała?
+Jakie jest najbardziej nietypowe miejsce, w którym mieliśmy na siebie ochotę?
+Co pamiętasz z chwili, gdy po raz pierwszy zobaczyliśmy się bez ubrań?
+Który nasz raz chcesz powtórzyć jeszcze dziś i od czego zaczynamy?`],
 m: ["Marzenia", "✨", `Gdzie budzimy się jutro, jeśli możemy być wszędzie?
 Jaki jest nasz wymarzony dom i co widać z okna?
 Czego chcesz się nauczyć razem ze mną?
@@ -250,7 +270,12 @@ Jaki list piszemy do nas samych za pięć lat?
 Z czego będziemy razem dumni, gdy spojrzymy wstecz?
 Jakie małe marzenie możemy spełnić już jutro?
 Gdybyśmy mogli zamieszkać w innym kraju na trzy miesiące, który to kraj?
-Co w naszej przyszłości cieszy Cię już teraz?`],
+Co w naszej przyszłości cieszy Cię już teraz?
+Mamy hotel, jedną noc i wyłączone telefony. Co się dzieje po zamknięciu drzwi?
+W jakim nowym miejscu chcesz się ze mną kochać?
+O jakiej naszej nocy marzysz, choć jeszcze się nie wydarzyła?
+Co chcesz, żeby czekało na Ciebie w sypialni, gdy wrócisz jutro do domu?
+Gdybyśmy mieli cały dzień nie wychodzić z łóżka, jaki jest plan?`],
 d: ["Wdzięczność", "🌻", `Za co z dzisiejszego dnia możesz mi podziękować?
 Jaka moja cecha ułatwia Ci życie?
 Co robię dobrze, choć wcale tego nie zauważam?
@@ -280,7 +305,12 @@ Co w moim charakterze pasuje do Twojego jak puzzle?
 Jaki nasz sukces jest wart kolacji na mieście?
 Za co dziękujesz losowi, gdy na nas patrzysz?
 Co moja rodzina lub przyjaciele wnieśli dobrego do Twojego życia?
-Jaką naszą zaletę widać od razu z zewnątrz?`],
+Jaką naszą zaletę widać od razu z zewnątrz?
+Za jaką naszą noc chcesz mi podziękować i co było w niej najlepsze?
+Która część mojego ciała zasługuje dziś na osobne podziękowanie? Jak dziękujesz?
+Co robię dłońmi, za co należą mi się brawa?
+Jaki mój ruch w sypialni zasługuje na medal?
+Jak chcesz mi się dziś odwdzięczyć, bez użycia słów?`],
 z: ["Zabawne", "😄", `Którą parę z bajki najbardziej przypominamy?
 Jakie jedzenie najlepiej mnie opisuje?
 Co robimy, jeśli na jeden dzień zamieniamy się ciałami?
@@ -310,7 +340,12 @@ Jaki film o nas ma najlepszy zwiastun: komedia, akcja czy romans?
 Gdyby nasza miłość była pizzą, co na niej jest?
 Jakie zabawne słowo znamy tylko my?
 Kto z nas szybciej śmieje się w poważnej sytuacji?
-Jaki napis nosimy na wspólnych koszulkach?`],
+Jaki napis nosimy na wspólnych koszulkach?
+Zgaduj z zamkniętymi oczami, czym Cię dotykam. Co dostaję, jeśli się pomylisz?
+Jaki tekst na podryw działa na Ciebie tak źle, że aż dobrze?
+Gramy w rozbieranego. W co gramy i kto szybciej zostaje bez niczego?
+Jaki kryptonim nadajemy ochocie na siebie, gdy wokół są ludzie?
+Gdyby nasza sypialnia miała recenzje w internecie, co piszesz i ile dajesz gwiazdek?`],
 b: ["Bliskość", "🔥", `Jaki dotyk uspokaja Cię najszybciej?
 Gdzie najbardziej lubisz moje pocałunki?
 Co sprawia, że czujesz się przy mnie atrakcyjnie?
@@ -340,7 +375,12 @@ Co znaczy dla Ciebie czułość?
 Jakie słowo lub imię lubisz słyszeć, gdy jesteśmy blisko?
 Ile trwa idealne przytulenie? Sprawdźmy od razu.
 Jaki wieczór bez pośpiechu planujesz dla nas?
-Co lubisz robić najbardziej, gdy mamy cały dzień tylko dla siebie?`],
+Co lubisz robić najbardziej, gdy mamy cały dzień tylko dla siebie?
+Gdzie chcesz teraz poczuć moje usta?
+Co mam Ci dziś zrobić bardzo, bardzo powoli?
+Co podnieca Cię bardziej: gdy prowadzisz, czy gdy oddajesz mi ster?
+Które miejsce na Twoim ciele zbyt długo czeka na mój dotyk? Poprowadź moją dłoń.
+Czego nie wolno mi dziś pominąć, zanim zaśniemy?`],
 q: ["Znasz mnie?", "🔍", `Jaka jest moja ulubiona pora roku i dlaczego?
 Co zamawiam prawie zawsze w restauracji?
 Co najszybciej mnie rozśmiesza?
@@ -370,7 +410,12 @@ Jaki nasz dzień uważam za jeden z najlepszych?
 Jaki komplement sprawia mi największą przyjemność?
 Czego chcę się jeszcze w życiu nauczyć?
 Jakie przytulenie lubię najbardziej?
-Co teraz najbardziej mnie cieszy?`] };
+Co teraz najbardziej mnie cieszy?
+Które miejsce na mojej szyi działa na mnie najmocniej? Sprawdź ustami.
+Co najszybciej rozbudza we mnie ochotę?
+Jaką bieliznę najchętniej na Tobie widzę?
+Po czym poznajesz, że mam na Ciebie ochotę, zanim cokolwiek powiem?
+O jakiej pieszczocie myślę teraz? Masz trzy próby, każdą pokaż.`] };
 const TALK_ALL = Object.entries(TALKS).flatMap(([k, [, , t]]) => t.split("\n").map((x, i) => ({ id: k + i, kind: k, text: x.replace(/^-/, ""), ...(x[0] === "-" ? { off: true } : {}) })));
 const TALK_KINDS = { ...TALKS, w: ["Własne", "✏️"], fav: ["Ulubione", "♥"] };
 const talk = { kind: "", now: "", first: "", busy: false, item: null };
