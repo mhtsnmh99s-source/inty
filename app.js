@@ -229,6 +229,14 @@ function bars(rows, label = times) {
   const max = Math.max(...rows.map(r => r[1]));
   return `<div class="card"><ul class="bars">${rows.map(([n, v, extra]) => `<li><div class="row"><span>${esc(n)}</span><span>${extra || label(v)}</span></div><u style="width:${v / max * 100}%"></u></li>`).join("")}</ul></div>`;
 }
+// Przy tej samej ocenie wygrywa nowszy wpis: późniejszy dzień, potem pora dnia, potem później dodany.
+function ranking(es) {
+  const l = es.map((e, i) => ({ e, i })).filter(x => x.e.rating), newer = (a, b) => b.e.date.localeCompare(a.e.date) || (a.e.part && b.e.part ? PARTS.indexOf(b.e.part) - PARTS.indexOf(a.e.part) : 0) || b.i - a.i;
+  const best = [...l].sort((a, b) => b.e.rating - a.e.rating || newer(a, b))[0]?.e, worst = [...l].sort((a, b) => a.e.rating - b.e.rating || newer(a, b))[0]?.e;
+  if (!best) return `<p class="mut">Brak ocenionych wpisów w tym okresie.</p>`;
+  const item = (t, e) => `<h3>${t}</h3><div class="mut day">${niceDate(e.date)}</div>${entryCard(e)}`;
+  return item("🏆 Najlepszy", best) + (worst.rating < best.rating ? item("👎 Najgorszy", worst) : `<p class="mut">Najgorszy pojawi się, gdy będą wpisy z różnymi ocenami.</p>`);
+}
 function statsView() {
   const { span, sy, sm } = ui, prefix = span === "month" ? iso(sy, sm, 1).slice(0, 7) : span === "year" ? sy + "-" : "";
   const es = state.entries.filter(e => e.date.startsWith(prefix));
@@ -262,7 +270,8 @@ function statsView() {
   <h2>Gra wstępna</h2>${bars(tally(es.flatMap(e => e.fore)))}
   <h2>Kto zainicjował</h2>${bars(tally(es.map(e => e.init).filter(Boolean)))}
   <h2>Pora dnia</h2>${bars(PARTS.map(v => [v, es.filter(e => e.part === v).length]).filter(x => x[1]))}
-  <h2>Gdzie</h2>${bars(tally(es.flatMap(e => e.place)))}`;
+  <h2>Gdzie</h2>${bars(tally(es.flatMap(e => e.place)))}
+  <h2>Ranking seksu</h2>${ranking(es)}`;
 }
 
 /* ---------- losowanie ---------- */
@@ -309,7 +318,7 @@ function posGrid(picked, action = "detail") {
     return `<section class="group"><button class="fold" data-act="fold" data-v="${c}" aria-expanded="${!!open}"><b>${n}</b><span>${chosen ? `<em>wybrane: ${chosen}</em> · ` : ""}${ps.length}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${open ? `<div class="plist">${ps.map(tile).join("")}</div>` : ""}</section>`;
   }).join("") || `<p class="mut">Nic nie znaleziono.</p>`;
 }
-const drawGrid = () => { const s = sheets.at(-1); (s ? s.el : $("#view")).querySelector("#grid").innerHTML = posGrid(s?.picker && draft.pos, s?.bulk ? "assign" : "detail"); };
+const drawGrid = () => { const s = sheets.at(-1); (s ? s.el : $("#view")).querySelector("#grid").innerHTML = posGrid(s?.picker && draft.pos, s?.bulk ? "assign" : s?.picker ? "pick" : "detail"); };
 const posView = () => `<h1>Pozycje</h1><p class="mut">${allPos().length} pozycji. Dotknij kategorii, aby ją rozwinąć lub zwinąć.</p>${posFilters()}<div id="grid">${posGrid()}</div><div class="stack"><button class="btn sec" data-act="addpos">Dodaj własną pozycję</button><label class="btn sec">Dodaj wiele obrazków<input id="bulk" type="file" accept="image/*" multiple hidden></label>${state.hidden.length ? `<button class="btn txt" data-act="trash">Usunięte pozycje (${state.hidden.length})</button>` : ""}</div>`;
 
 /* ---------- dane ---------- */
@@ -370,7 +379,7 @@ const formHtml = () => `${head(draft.id ? "Wpis" : "Nowy wpis", `<button data-ac
 <h2>Gdzie</h2>${chipSet("place", union(state.lists.place, draft.place), draft.place)}
 <h2>Kto zainicjował</h2><div class="chips">${INITS.map(v => `<button class="chip" data-act="init" data-v="${v}" aria-pressed="${draft.init === v}">${v}</button>`).join("")}</div>
 <h2>Gra wstępna</h2>${chipSet("fore", union(state.lists.fore, draft.fore), draft.fore)}
-<h2>Pozycje</h2>${draft.pos.length ? `<div class="plist" style="margin-bottom:10px">${draft.pos.map(id => { const p = posById(id); return `<div class="pos"><button data-act="detail" data-v="${esc(id)}">${picture(p)}<span><b>${esc(p.name)}</b></span></button><button class="x" data-act="unpick" data-v="${esc(id)}" aria-label="Usuń: ${esc(p.name)}">×</button></div>`; }).join("")}</div>` : ""}<button class="btn sec" data-act="picker">${draft.pos.length ? "Dodaj kolejne pozycje" : "Wybierz pozycje"}</button>
+<h2>Pozycje</h2>${draft.pos.length ? `<div class="plist" style="margin-bottom:10px">${draft.pos.map(id => { const p = posById(id); return `<div class="pos">${picture(p)}<span><b>${esc(p.name)}</b></span><button class="x" data-act="unpick" data-v="${esc(id)}" aria-label="Usuń: ${esc(p.name)}">×</button></div>`; }).join("")}</div>` : ""}<button class="btn sec" data-act="picker">${draft.pos.length ? "Dodaj kolejne pozycje" : "Wybierz pozycje"}</button>
 <h2>Gadżety</h2>${gearPick()}
 <h2>Miejsce ejakulacji</h2>${chipSet("ejac", union(state.lists.ejac, draft.ejac), draft.ejac)}
 <h2>Ocena <span class="score">${draft.rating ? draft.rating + "/10" : ""}</span></h2><div class="stars">${Array.from({ length: 10 }, (_, i) => `<button data-act="rate" data-v="${i + 1}" class="${i < draft.rating ? "on" : ""}" aria-label="${i + 1} na 10: ${RATINGS[i][1]}">${STAR}</button>`).join("")}</div><p class="verdict" role="status">${draft.rating ? `<span aria-hidden="true">${RATINGS[draft.rating - 1][0]}</span> ${RATINGS[draft.rating - 1][1]}` : ""}</p>
@@ -379,13 +388,12 @@ const formHtml = () => `${head(draft.id ? "Wpis" : "Nowy wpis", `<button data-ac
 const blank = (date, min = null) => ({ id: "", date, part: "", place: [], init: "", fore: [], pos: date === todayIso() && todayPick() ? [todayPick()] : [], ejac: [], gear: [], dur: min, rating: 0, note: "" });
 // fresh = false: szkic po stoperze lub przywrócony, zamknięcie zawsze pyta o potwierdzenie
 function openForm(e, fresh = true) { draft = fixEntry(structuredClone(e)); original = fresh ? JSON.stringify(draft) : ""; openSheet({ form: true, html: formHtml }); }
-const pickHtml = () => `${head("Pozycje", `<span class="mut">${draft.pos.length} wybrane</span>`, "Gotowe")}<div>${posFilters()}<div id="grid">${posGrid(draft.pos)}</div></div>`;
-const picking = () => sheets.some(s => s.picker);
+const pickHtml = () => `${head("Pozycje", `<span class="mut">${draft.pos.length} wybrane</span>`, "Gotowe")}<div><p class="mut">Dotknij pozycji, aby ją zaznaczyć lub odznaczyć.</p>${posFilters()}<div id="grid">${posGrid(draft.pos, "pick")}</div></div>`;
 function detailHtml(id) {
   const p = posById(id), es = state.entries.filter(e => e.pos.includes(id)), r = avg(es.filter(e => e.rating).map(e => e.rating)), fav = state.favs.includes(id);
   return `${head("Pozycja", "", "Zamknij")}<div><h1>${esc(label(p))}</h1><p class="mut">${esc(catName(p.cat))}</p><div class="big">${picture(p)}</div><p>${esc(p.desc)}</p>
   <p><strong>${es.length ? times(es.length) : "Jeszcze nie próbowana"}</strong>${r ? ` · średnia ocena ${dec(r)}` : ""}</p>
-  <div class="stack">${picking() ? `<button class="btn" data-act="pick" data-v="${esc(id)}">${draft.pos.includes(id) ? "Usuń z wpisu" : "Wybierz tę pozycję"}</button>` : ""}<button class="btn ${picking() ? "sec" : ""}" data-act="fav" data-v="${esc(id)}">${fav ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych"}</button><label class="btn sec">${images[id] ? "Zmień obrazek" : "Dodaj obrazek"}<input type="file" accept="image/*" data-img="${esc(id)}" hidden></label>
+  <div class="stack"><button class="btn" data-act="fav" data-v="${esc(id)}">${fav ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych"}</button><label class="btn sec">${images[id] ? "Zmień obrazek" : "Dodaj obrazek"}<input type="file" accept="image/*" data-img="${esc(id)}" hidden></label>
   <button class="btn sec" data-act="editpos" data-v="${esc(id)}">Edytuj nazwę, numer i opis</button>
   ${images[id] ? `<button class="btn txt" data-act="delimg" data-v="${esc(id)}">Usuń obrazek</button>` : ""}${state.hidden.includes(id) ? `<button class="btn" data-act="restore" data-v="${esc(id)}">Przywróć pozycję</button>` : `<button class="btn txt" data-act="delpos" data-v="${esc(id)}">Usuń pozycję</button>`}</div></div>`;
 }
@@ -492,7 +500,7 @@ const acts = {
   dur: v => { draft.dur = draft.dur === +v ? null : +v; draw(); },
   rate: v => { draft.rating = draft.rating === +v ? 0 : +v; draw(); },
   unpick: v => { draft.pos = toggle(draft.pos, v); draw(); },
-  pick: v => { draft.pos = toggle(draft.pos, v); keepDraft(); closeSheet(); },
+  pick: v => { draft.pos = toggle(draft.pos, v); keepDraft(); draw(); },
   opts: v => openSheet({ html: () => optsHtml(v) }),
   editopt: v => openOpt(v.slice(0, v.indexOf(":")), optName(v)),
   newopt: v => openOpt(v, ""),
@@ -548,7 +556,6 @@ const acts = {
     const used = state.entries.some(e => e.pos.includes(v));
     if (!await ask(`Usunąć pozycję „${posById(v).name}”? ${used ? "Zostanie w dotychczasowych wpisach i statystykach. " : ""}Możesz ją później przywrócić na dole zakładki Pozycje.`, "Usuń pozycję")) return;
     if (!await commit(s => { s.hidden.push(v); s.favs = s.favs.filter(x => x !== v); if (s.pick?.id === v) delete s.pick; })) return;
-    if (picking()) { draft.pos = draft.pos.filter(x => x !== v); keepDraft(); }
     if (game?.id === v) game = null;
     closeSheet(); toast("Usunięto pozycję");
   },
