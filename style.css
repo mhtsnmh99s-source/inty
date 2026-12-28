@@ -141,3 +141,6 @@ h2 small{font-size:14px;font-weight:400}.recs{display:grid;grid-template-columns
 .best{padding-top:4px;padding-bottom:4px}.best>.row{min-height:52px;gap:12px}.best>.row+.row{border-top:1px solid var(--line)}.best .row>span:last-child{text-align:right;display:grid}
 .duel b{white-space:nowrap}
 .side strong.long{font-size:23px;line-height:39px;white-space:nowrap}
+.pulse{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 color-mix(in srgb,var(--acc) 55%,transparent)}45%{transform:scale(1.03)}80%{box-shadow:0 0 0 13px transparent}}
+@media(prefers-reduced-motion:reduce){.pulse{animation:none}}
