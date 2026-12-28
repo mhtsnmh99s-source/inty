@@ -120,3 +120,5 @@ main h3{font-size:18px;margin:16px 0 2px}.day{margin-bottom:8px}
 .card.solo{display:flex;align-items:center;gap:10px}.solo svg{width:24px;fill:var(--acc)}
 .legend{margin:12px 0 0}.legend i{width:12px;height:12px;border-radius:3px;background:var(--acc);display:inline-block}.legend i.alone{background:var(--solo)}
 .kinds{display:grid;grid-template-columns:1fr 1fr;gap:12px}.kinds button{background:var(--card);border-radius:24px;padding:28px 8px;display:grid;justify-items:center;gap:8px}.kinds svg{width:48px;fill:var(--acc)}.kinds strong{font-size:19px}.kinds span{font-size:14px;color:var(--mut)}
+.favs{margin-top:20px}
+.favs .opts{margin-bottom:18px}.favs .opts button{justify-content:space-between}.favs .opts .mut{flex:none;margin:0}
