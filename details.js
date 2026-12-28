@@ -132,9 +132,37 @@ wiszaca|Leży górną częścią pleców na łóżku i zahacza kolana o jego ram
 hustawka|Siedzi lub półleży w huśtawce, wkłada stopy w strzemiona i trzyma się pasów.|Stoi między jej nogami i porusza huśtawką zamiast własnymi biodrami.|Sprawdźcie mocowanie i dopuszczalne obciążenie przed każdym użyciem.
 `.trim().split("\n").map(r => { const [id, ...parts] = r.split("|"); return [id, parts]; }));
 const BASE_DESC = Object.fromEntries(BASE_POSITIONS.map(p => [p.id, p.desc]));
-/* Kto poprawił opis po swojemu, widzi tylko własny tekst. */
+const WHO = ["Ona", "On", "Wskazówka"], splitLabel = (t, i) => t.includes(":: ") ? t.split(":: ") : [WHO[i], t];
+/* Najpierw rozwinięcie wpisane przez użytkownika, potem gotowe. Kto zmienił tylko krótki opis, nie widzi gotowego. */
+const howOf = p => p.how || (HOW[p.id] && p.desc === BASE_DESC[p.id] ? HOW[p.id] : null);
 function howHtml(p) {
-  const h = HOW[p.id]; if (!h || p.desc !== BASE_DESC[p.id]) return "";
-  return `<dl class="how">${h.map((t, i) => { const [label, text] = t.includes(":: ") ? t.split(":: ") : [["Ona", "On", "Wskazówka"][i], t]; return `<div class="${i === 2 ? "tip" : ""}"><dt>${label}</dt><dd>${esc(text)}</dd></div>`; }).join("")}</dl>`;
+  const h = howOf(p); if (!h || !h.some(Boolean)) return "";
+  return `<dl class="how">${h.map((t, i) => { if (!t) return ""; const [label, text] = splitLabel(t, i); return `<div class="${i === 2 ? "tip" : ""}"><dt>${esc(label)}</dt><dd>${esc(text)}</dd></div>`; }).join("")}</dl>`;
 }
 const howFold = p => howHtml(p) && `<details class="howto"><summary>Jak to zrobić</summary>${howHtml(p)}</details>`;
+const cleanHow = h => Array.isArray(h) && h.length === 3 && h.some(x => String(x || "").trim()) ? h.map(x => String(x || "").trim().slice(0, 600)) : null;
+const howFields = p => { const h = howOf(p) || ["", "", ""]; return h.map((t, i) => { const [label, text] = t ? splitLabel(t, i) : [WHO[i], ""]; return `<h2>${esc(label)}</h2><textarea id="p-how${i}" data-label="${esc(label)}" maxlength="600" aria-label="${esc(label)}" placeholder="${["Co robi ona", "Co robi on", "Opcjonalnie: jak ułatwić, na co uważać"][i]}">${esc(text)}</textarea>`; }).join(""); };
+function readHow(id, desc) {
+  const h = cleanHow([0, 1, 2].map(i => { const el = $("#p-how" + i), t = el.value.trim(); return t && el.dataset.label !== WHO[i] ? `${el.dataset.label}:: ${t}` : t; }));
+  return h && !(desc === BASE_DESC[id] && JSON.stringify(h) === JSON.stringify(HOW[id])) ? { how: h } : {};
+}
+
+/* Przekazanie własnych opisów do poprawy i wklejenie gotowych. Tylko pozycje: bez wpisów i zdjęć. */
+const ownPos = () => allPos().filter(p => isCustom(p.id) || p.desc !== (BASE_DESC[p.id] ?? p.desc));
+const oneLine = t => String(t || "").replace(/\s+/g, " ").replace(/\|/g, "/").trim();
+const ownText = () => ownPos().map(p => [p.id, p.name, p.desc].map(oneLine).join(" | ")).join("\n");
+const descsHtml = () => { const n = ownPos().length; return `${head("Moje opisy pozycji", "", "Zamknij")}<div>${n ? `<h2>1. Skopiuj swoje opisy</h2><p class="mut">Tylko te pozycje (${n}): nazwy i opisy. Bez wpisów, zdjęć i statystyk. Nic nie wysyła się samo.</p><textarea id="own-out" class="tall" readonly aria-label="Twoje opisy">${esc(ownText())}</textarea><div class="stack"><button class="btn" data-act="copydescs">Kopiuj</button></div><h2>2. Wklej poprawione</h2><p class="mut">Jedna pozycja w wierszu: kod | nazwa | krótki opis | ona | on | wskazówka</p><textarea id="own-in" class="tall" aria-label="Poprawione opisy"></textarea><div class="stack"><button class="btn" data-act="pastedescs">Zapisz poprawione opisy</button></div>` : `<p class="mut">Nie masz jeszcze własnych pozycji ani zmienionych opisów.</p>`}</div>`; };
+function parseDescs(text) {
+  const own = new Set(ownPos().map(p => p.id)), out = new Map();
+  for (const line of text.split("\n")) { const c = line.split("|").map(x => x.trim()), how = cleanHow(c.slice(3)); if (c.length === 6 && own.has(c[0]) && how) out.set(c[0], { desc: c[2].slice(0, 600), how }); }
+  return out;
+}
+const descActs = {
+  descs: () => openSheet({ html: descsHtml }),
+  copydescs: async () => { const el = $("#own-out"); try { await navigator.clipboard.writeText(el.value); toast("Skopiowano"); } catch { el.focus(); el.select(); toast("Zaznaczono tekst. Wybierz Kopiuj."); } },
+  pastedescs: async () => {
+    const m = parseDescs($("#own-in").value); if (!m.size) return toast("Nie znaleziono opisów w dobrym formacie.");
+    if (!await ask(`Zastąpić opisy ${m.size} z ${ownPos().length} pozycji? Nazwy i obrazki zostaną bez zmian.`, "Zastąp")) return;
+    if (await commit(s => { for (const [id, v] of m) { const c = s.custom.find(x => x.id === id); if (c) { if (v.desc) c.desc = v.desc; c.how = v.how; } else { const e = s.edits[id]; if (v.desc) e.desc = v.desc; e.how = v.how; } } })) { closeSheet(); render(); toast(`Zapisano opisy: ${m.size}`); }
+  },
+};

@@ -357,7 +357,7 @@ function posGrid(picked, action = "detail") {
   }).join("") || `<p class="mut">Nic nie znaleziono.</p>`;
 }
 const drawGrid = () => { const s = sheets.at(-1); (s ? s.el : $("#view")).querySelector("#grid").innerHTML = posGrid(s?.picker && draft.pos, s?.bulk ? "assign" : s?.picker ? "pick" : "detail"); };
-const posView = () => `<h1>Pozycje</h1><p class="mut">${allPos().length} pozycji. Dotknij kategorii, aby ją rozwinąć lub zwinąć.</p>${posFilters()}<div id="grid">${posGrid()}</div><div class="stack"><button class="btn sec" data-act="addpos">Dodaj własną pozycję</button><label class="btn sec">Dodaj wiele obrazków<input id="bulk" type="file" accept="image/*" multiple hidden></label>${state.hidden.length ? `<button class="btn txt" data-act="trash">Usunięte pozycje (${state.hidden.length})</button>` : ""}</div>`;
+const posView = () => `<h1>Pozycje</h1><p class="mut">${allPos().length} pozycji. Dotknij kategorii, aby ją rozwinąć lub zwinąć.</p>${posFilters()}<div id="grid">${posGrid()}</div><div class="stack"><button class="btn sec" data-act="addpos">Dodaj własną pozycję</button><label class="btn sec">Dodaj wiele obrazków<input id="bulk" type="file" accept="image/*" multiple hidden></label>${ownPos().length ? `<button class="btn sec" data-act="descs">Moje opisy pozycji (${ownPos().length})</button>` : ""}${state.hidden.length ? `<button class="btn txt" data-act="trash">Usunięte pozycje (${state.hidden.length})</button>` : ""}</div>`;
 
 /* ---------- dane ---------- */
 const setView = () => `<h1>Dane</h1><div class="card"><strong>Wszystko jest tylko w tym telefonie</strong><p class="mut">Aplikacja niczego nie wysyła do internetu. Usunięcie jej ikony kasuje też wpisy, dlatego co jakiś czas zapisz kopię.</p><p>Wpisy: ${state.entries.length}<br>Obrazki: ${Object.keys(images).length}</p></div>
@@ -444,7 +444,7 @@ const soloHtml = () => `${head("Masturbacja", `<button data-act="savesolo">Zapis
 let posForm;
 function openPosForm(id, img) {
   posForm = { id, img }; const p = id ? posById(id) : { name: "", desc: "", cat: "wlasne" };
-  openSheet({ html: () => `${head(id ? "Edycja pozycji" : "Nowa pozycja")}<div>${img ? `<img class="shot" src="${img}" alt="Dodawany obrazek">` : ""}<h2>Nazwa</h2><input id="p-name" maxlength="80" aria-label="Nazwa" value="${esc(p.name)}"><h2>Numer</h2><input id="p-num" inputmode="numeric" maxlength="4" placeholder="Opcjonalnie, np. z książki" aria-label="Numer" value="${esc(p.num || "")}"><h2>Kategoria</h2><select id="p-cat" aria-label="Kategoria">${[["wlasne", "Własne"], ...CATEGORIES].map(([c, n]) => `<option value="${c}" ${c === p.cat ? "selected" : ""}>${n}</option>`).join("")}</select><h2>Opis</h2><textarea id="p-desc" maxlength="600" aria-label="Opis">${esc(p.desc)}</textarea><div class="stack"><button class="btn" data-act="savepos">Zapisz</button>${id && Object.hasOwn(state.edits, id) ? `<button class="btn txt" data-act="resetpos">Przywróć oryginalne</button>` : ""}</div></div>` });
+  openSheet({ html: () => `${head(id ? "Edycja pozycji" : "Nowa pozycja")}<div>${img ? `<img class="shot" src="${img}" alt="Dodawany obrazek">` : ""}<h2>Nazwa</h2><input id="p-name" maxlength="80" aria-label="Nazwa" value="${esc(p.name)}"><h2>Numer</h2><input id="p-num" inputmode="numeric" maxlength="4" placeholder="Opcjonalnie, np. z książki" aria-label="Numer" value="${esc(p.num || "")}"><h2>Kategoria</h2><select id="p-cat" aria-label="Kategoria">${[["wlasne", "Własne"], ...CATEGORIES].map(([c, n]) => `<option value="${c}" ${c === p.cat ? "selected" : ""}>${n}</option>`).join("")}</select><h2>Krótki opis</h2><textarea id="p-desc" maxlength="600" aria-label="Opis">${esc(p.desc)}</textarea>${howFields(p)}<div class="stack"><button class="btn" data-act="savepos">Zapisz</button>${id && Object.hasOwn(state.edits, id) ? `<button class="btn txt" data-act="resetpos">Przywróć oryginalne</button>` : ""}</div></div>` });
 }
 // Wiele obrazków: po kolei, każdy zapisywany od razu po wskazaniu pozycji.
 let queue = [], done = 0;
@@ -518,7 +518,7 @@ async function eraseAll() {
 function pickOption(key, v) { if (key === "ejac") { draft.ejac = draft.ejac.length === 1 && draft.ejac[0] === v ? [] : [v]; return draw(); } const none = NONE[key]; draft[key] = toggle(draft[key].filter(x => v === none ? x === v : x !== none), v); draw(); }
 async function savedBackup() { if (await commit(s => { s.backupAt = todayIso(); delete s.backupLater; })) toast("Zapisano kopię"); }
 const acts = {
-  ...cmpActs, ...extraActs, ...scenActs, ...healthActs,
+  ...cmpActs, ...extraActs, ...scenActs, ...healthActs, ...descActs,
   tab: v => { ui.tab = v; ui.q = ""; ui.open = []; render(); scrollTo(0, 0); },
   month: v => { shift("y", "m", +v); render(); },
   span: v => { ui.span = v; render(); },
@@ -627,11 +627,11 @@ const acts = {
   editpos: v => openPosForm(v),
   savepos: async () => {
     if (saving) return;
-    const p = { name: $("#p-name").value.trim(), desc: $("#p-desc").value.trim(), cat: $("#p-cat").value, num: $("#p-num").value.trim() }, { id, img } = posForm; if (!p.name) return toast("Wpisz nazwę."); if (!/^\d*$/.test(p.num)) return toast("Numer może zawierać tylko cyfry.");
+    const p = { name: $("#p-name").value.trim(), desc: $("#p-desc").value.trim(), cat: $("#p-cat").value, num: $("#p-num").value.trim() }, { id, img } = posForm; if (!p.name) return toast("Wpisz nazwę."); if (!/^\d*$/.test(p.num)) return toast("Numer może zawierać tylko cyfry."); Object.assign(p, readHow(id, p.desc));
     saving = true;
     try {
       const nid = id || "w-" + uid();
-      if (!await commit(s => { if (!id) s.custom.push({ id: nid, ...p }); else if (isCustom(id)) Object.assign(s.custom.find(x => x.id === id), p); else s.edits[id] = p; })) return;
+      if (!await commit(s => { if (!id) s.custom.push({ id: nid, ...p }); else if (isCustom(id)) { const c = s.custom.find(x => x.id === id); delete c.how; Object.assign(c, p); } else s.edits[id] = p; })) return;
       const ok = !img || await saveImage(nid, img);
       closeSheet(); if (img && ok) nextImage(); if (ok) toast("Zapisano pozycję");
     } finally { saving = false; }
@@ -725,8 +725,8 @@ function readBackup(b) {
     if (!/^\d{4}-(0[1-9]|1[0-2])-\d\d$/.test(e.date)) throw 0;
     return { id: String(e.id || uid()), date: e.date, part: PARTS.includes(e.part) ? e.part : "", place: typeof e.place === "string" ? (e.place ? [e.place] : []) : strs(e.place), init: INITS.includes(e.init) ? e.init : "", fore: strs(e.fore), pos: strs(e.pos), kind: strs(e.kind).filter(k => KINDS.includes(k)), ejac: strs(e.ejac), gear: strs(e.gear), dur: +e.dur > 0 ? +e.dur : null, rating: Math.min(10, Math.max(0, Math.round(+e.rating || 0))), note: String(e.note || ""), ...(e.solo === true ? { solo: true } : {}) };
   });
-  const custom = (s.custom || []).map(p => ({ id: String(p.id), name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }));
-  const edits = Object.fromEntries(Object.entries(s.edits || {}).filter(([k, p]) => p?.name && BASE_POSITIONS.some(b => b.id === k)).map(([k, p]) => [k, { name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "" }]));
+  const custom = (s.custom || []).map(p => ({ id: String(p.id), name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "", ...(cleanHow(p.how) ? { how: cleanHow(p.how) } : {}) }));
+  const edits = Object.fromEntries(Object.entries(s.edits || {}).filter(([k, p]) => p?.name && BASE_POSITIONS.some(b => b.id === k)).map(([k, p]) => [k, { name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "", ...(cleanHow(p.how) ? { how: cleanHow(p.how) } : {}) }]));
   const gadgets = Array.isArray(s.gadgets) ? s.gadgets.filter(g => g?.id && g.name).map(g => ({ id: String(g.id), name: String(g.name), ...(g.off ? { off: true } : {}) })) : emptyState().gadgets;
   const pics = Object.fromEntries(Object.entries(b.images || {}).filter(([k, v]) => !OLD_PIC.test(k) && typeof v === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v)));
   return { next: { entries, favs: strs(s.favs), custom, lists: s.lists ? { place: merge(strs(s.lists.place), []), ejac: merge(strs(s.lists.ejac), []), fore: s.lists.fore ? merge(strs(s.lists.fore), []) : [...FORE] } : oldLists({ places: strs(s.places), ejac: strs(s.ejac) }), edits, hidden: strs(s.hidden), gadgets, look: validLook(s.look), sc: { fav: strs(s.sc?.fav), hide: strs(s.sc?.hide) }, ...(/^\d{4}-\d\d-\d\d$/.test(b.made) ? { backupAt: b.made } : {}) }, pics };
