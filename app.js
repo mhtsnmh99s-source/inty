@@ -26,8 +26,8 @@ const dec = n => n.toFixed(1).replace(".", ",");
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 /* ---------- wygląd ---------- */
-const MODES = [["auto", "Jak w iPhonie"], ["light", "Jasny"], ["dark", "Ciemny"]], COLORS = [["malina", "Malinowy"], ["red", "Czerwony"], ["pink", "Różowy"]];
-const validLook = l => ({ mode: MODES.some(m => m[0] === l?.mode) ? l.mode : "auto", color: COLORS.some(c => c[0] === l?.color) ? l.color : "malina" });
+const MODES = [["auto", "Jak w iPhonie"], ["light", "Jasny"], ["dark", "Ciemny"]], COLORS = [["gray", "Szary"], ["red", "Czerwony"], ["pink", "Różowy"]];
+const validLook = l => ({ mode: MODES.some(m => m[0] === l?.mode) ? l.mode : "auto", color: COLORS.some(c => c[0] === l?.color) ? l.color : "gray" });
 // Kopia w localStorage jest po to, żeby kolory były dobre od pierwszej chwili, także na ekranie PIN.
 function applyLook(l) {
   const { mode, color } = validLook(l), d = document.documentElement;
@@ -69,7 +69,7 @@ async function load() {
   db = await openDb();
   await new Promise((ok, no) => {
     const t = db.transaction(["kv", "img"]);
-    t.objectStore("kv").get("state").onsuccess = e => { if (e.target.result) { state = { ...state, ...e.target.result }; if (!e.target.result.lists) state.lists = oldLists(state); state.lists.fore ??= [...FORE]; state.entries.forEach(fixEntry); } };
+    t.objectStore("kv").get("state").onsuccess = e => { if (e.target.result) { state = { ...state, ...e.target.result }; if (!e.target.result.lists) state.lists = oldLists(state); state.lists.fore ??= [...FORE]; state.entries.forEach(fixEntry); state.look = validLook(state.look); } };
     t.objectStore("kv").get("draft").onsuccess = e => { savedDraft = e.target.result || null; };
     t.objectStore("kv").get("lock").onsuccess = e => { lock = e.target.result || null; };
     t.objectStore("img").openCursor().onsuccess = e => { const c = e.target.result; if (c) { images[c.key] = c.value; c.continue(); } };
