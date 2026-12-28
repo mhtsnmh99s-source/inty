@@ -4,7 +4,7 @@ let drag = null, sliding = false;
 const scrolledX = (el, stop) => { for (; el && el !== stop; el = el.parentElement) if (el.scrollLeft > 0 && el.scrollWidth > el.clientWidth) return true; return false; };
 // Wpisany tekst, który zniknąłby po zamknięciu. Wpis i przypisywanie obrazków pytają same w acts.close.
 const hasText = s => !s.form && [...s.el.querySelectorAll("textarea:not([readonly]),input:not([type=file]):not([type=search])")].some(x => x.value !== x.defaultValue);
-const asks = s => s.bulk || (s.form && JSON.stringify(draft) !== original) || hasText(s);
+const asks = s => s.guard?.() || s.bulk || (s.form && JSON.stringify(draft) !== original) || hasText(s);
 const settleBack = el => { el.style.transition = "transform .18s ease-out"; el.style.transform = ""; setTimeout(() => { el.style.transition = ""; }, 200); };
 document.addEventListener("touchstart", e => {
   drag = null; const s = sheets.at(-1), t = e.touches[0];
