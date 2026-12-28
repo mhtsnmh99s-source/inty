@@ -173,7 +173,7 @@ function scenListHtml() {
   const chip = (v, t) => `<button class="chip" data-act="scmood" data-v="${v}" aria-pressed="${sc.mood === v}">${t}</button>`;
   return `${head("Scenariusze", "", "Zamknij")}<div><h2>Klimat</h2><div class="chips">${chip("", "Wszystkie")}${Object.entries(MOODS).map(([k, m]) => chip(k, `${m.icon} ${m.name}`)).join("")}${chip("fav", "♥ Ulubione")}</div>
   <h2>Długość</h2>${scenSeg("sclen", sc.len, Object.entries(LENGTHS).map(([k, [t]]) => [k, t]))}<h2>Kto prowadzi</h2>${scenSeg("sclead", sc.lead, LEADS)}<h2>Pozycje</h2>${scenSeg("scfrom", sc.from, [["", "Wszystkie"], ["fav", "Ulubione"], ["new", "Niepróbowane"]])}
-  <button class="btn" data-act="scroll" ${n ? "" : "disabled"}>🎲 Losuj scenariusz</button>${n ? "" : `<p class="mut">${sc.mood === "fav" ? "Nie masz jeszcze ulubionych scenariuszy." : "Wszystkie scenariusze z tego klimatu są ukryte."}</p>`}
+  <button class="btn" data-act="scroll" ${n ? "" : "disabled"}>🎲 Losuj scenariusz</button>${n ? (sc.mood ? "" : `<p class="mut">BDSM hard losuje się tylko po wybraniu tego klimatu.</p>`) : `<p class="mut">${sc.mood === "fav" ? "Nie masz jeszcze ulubionych scenariuszy." : "Wszystkie scenariusze z tego klimatu są ukryte."}</p>`}
   ${n ? `<h2>Albo wybierz z listy</h2>${groups.map(k => { const l = scenPool(k).filter(s => sc.mood !== "fav" || state.sc.fav.includes(s.id)), open = sc.mood || sc.open.includes(k); return l.length ? `<section class="group"><button class="fold" data-act="scfold" data-v="${k}" aria-expanded="${!!open}"><b>${MOODS[k].icon} ${MOODS[k].name}<small class="mut">${MOODS[k].about}</small></b><span>${l.length}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>${open ? `<div class="opts sclist">${l.map(s => `<button data-act="scopen" data-v="${s.id}"><span>${state.sc.fav.includes(s.id) ? "♥ " : ""}${s.title}</span><i aria-hidden="true">›</i></button>`).join("")}</div>` : ""}</section>` : ""; }).join("")}` : ""}
   ${state.sc.hide.length ? `<button class="btn txt" data-act="scunhide">Przywróć ukryte scenariusze (${state.sc.hide.length})</button>` : ""}</div>`;
 }
@@ -194,7 +194,7 @@ const scenActs = {
   scenarios: () => openSheet({ html: scenListHtml }),
   scmood: v => setSc("mood", v)(), sclen: v => setSc("len", v)(), sclead: v => setSc("lead", v)(), scfrom: v => setSc("from", v)(), scfold: v => { if (!sc.mood) setSc("open", toggle(sc.open, v))(); },
   scopen: v => { makeScenario(v); showScen(); },
-  scroll: () => { const l = scenPool(sc.mood), other = l.filter(s => s.id !== sc.now?.id); if (!l.length) return toast("Nie ma już czego losować."); makeScenario(oneOf(other.length ? other : l).id); showScen(); },
+  scroll: () => { const l = scenPool(sc.mood).filter(s => sc.mood || s.mood !== "hard"), other = l.filter(s => s.id !== sc.now?.id); if (!l.length) return toast("Nie ma już czego losować."); makeScenario(oneOf(other.length ? other : l).id); showScen(); },
   scagain: v => {
     const n = sc.now, s = SCENARIOS.find(x => x.id === n.id);
     if (v === "place") { n.place = oneOf(scenPlaces(s).filter(p => p !== n.place)); n.pos = n.pos.map((id, i) => fits(posById(id), n.place) ? id : scenPos(s, n.place, n.pos.filter((_, j) => j !== i)) || id); }
