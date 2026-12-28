@@ -49,7 +49,7 @@ const oldLists = s => ({ place: merge(PLACES, s.places || []), ejac: merge(EJAC,
 // Uzupełnia wpisy ze starszych wersji: miejsce było pojedynczym tekstem, gry wstępnej i inicjatora nie było.
 const OLD_PIC = /^(place|ejac|fore):/; // zdjęcia miejsc i czynności z wersji, która je miała
 const fixEntry = e => Object.assign(e, { place: Array.isArray(e.place) ? e.place : e.place ? [e.place] : [], fore: e.fore ?? [], init: e.init ?? "", kind: e.kind ?? [], gear: e.gear ?? [], part: e.part ?? "" });
-const emptyState = () => ({ entries: [], favs: [], custom: [], lists: oldLists({}), edits: {}, hidden: [], look: validLook(), sc: { fav: [], hide: [] }, yn: [], hold: {}, gadgets: GADGETS.map(([id, name]) => ({ id, name })) });
+const emptyState = () => ({ entries: [], favs: [], custom: [], lists: oldLists({}), edits: {}, hidden: [], look: validLook(), sc: { fav: [], hide: [] }, yn: [], hold: {}, talk: [], gadgets: GADGETS.map(([id, name]) => ({ id, name })) });
 let state = emptyState();
 const openDb = () => new Promise((ok, no) => {
   const r = indexedDB.open("intymnik", 1);
@@ -383,7 +383,7 @@ const setView = () => `<h1>Dane</h1><div class="card"><strong>Wszystko jest tylk
 <h2>Kopia zapasowa</h2>${state.entries.length ? `<p class="mut">${backupLine()}</p>` : ""}<div class="stack">${PREVIEW ? `<p class="mut">Zapis kopii do pliku działa w wersji zainstalowanej, nie w podglądzie.</p>` : `<button class="btn" data-act="export">Zapisz kopię</button>`}<label class="btn sec">Wczytaj kopię<input id="import" type="file" hidden></label><button class="btn txt" data-act="wipe">Usuń wszystkie dane</button></div>`;
 
 function render() {
-  $("#view").innerHTML = { home: homeView, cal: calView, stats: statsView, game: gameView, pos: posView, set: setView }[ui.tab]();
+  $("#view").innerHTML = { home: homeView, cal: calView, stats: statsView, game: gameView, talk: talkView, pos: posView, set: setView }[ui.tab]();
   document.querySelectorAll("#tabs button").forEach(b => b.dataset.v === ui.tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
 }
 
@@ -531,7 +531,7 @@ async function eraseAll() {
 function pickOption(key, v) { if (key === "ejac") { draft.ejac = draft.ejac.length === 1 && draft.ejac[0] === v ? [] : [v]; return draw(); } const none = NONE[key]; draft[key] = toggle(draft[key].filter(x => v === none ? x === v : x !== none), v); draw(); }
 async function savedBackup() { if (await commit(s => { s.backupAt = todayIso(); delete s.backupLater; })) toast("Zapisano kopię"); }
 const acts = {
-  ...cmpActs, ...extraActs, ...scenActs, ...healthActs, ...dareActs, ...gameActs, ...holdActs,
+  ...cmpActs, ...extraActs, ...scenActs, ...healthActs, ...dareActs, ...gameActs, ...holdActs, ...talkActs,
   tab: v => { ui.tab = v; ui.q = ""; ui.open = []; render(); scrollTo(0, 0); },
   month: v => { shift("y", "m", +v); render(); },
   span: v => { ui.span = v; render(); },
@@ -744,7 +744,7 @@ function readBackup(b) {
   const edits = Object.fromEntries(Object.entries(s.edits || {}).filter(([k, p]) => p?.name && BASE_POSITIONS.some(b => b.id === k)).map(([k, p]) => [k, { name: String(p.name), desc: String(p.desc || ""), cat: validCat(p.cat), num: /^\d{1,4}$/.test(p.num) ? String(p.num) : "", ...(cleanHow(p.how) ? { how: cleanHow(p.how) } : {}) }]));
   const gadgets = Array.isArray(s.gadgets) ? s.gadgets.filter(g => g?.id && g.name).map(g => ({ id: String(g.id), name: String(g.name), ...(g.off ? { off: true } : {}) })) : emptyState().gadgets;
   const pics = Object.fromEntries(Object.entries(b.images || {}).filter(([k, v]) => !OLD_PIC.test(k) && typeof v === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v)));
-  return { next: { entries, favs: strs(s.favs), custom, lists: s.lists ? { place: merge(strs(s.lists.place), []), ejac: merge(strs(s.lists.ejac), []), fore: s.lists.fore ? merge(strs(s.lists.fore), []) : [...FORE] } : oldLists({ places: strs(s.places), ejac: strs(s.ejac) }), edits, hidden: strs(s.hidden), gadgets, look: validLook(s.look), sc: { fav: strs(s.sc?.fav), hide: strs(s.sc?.hide) }, yn: strs(s.yn), hold: cleanHold(s.hold), ...(/^\d{4}-\d\d-\d\d$/.test(b.made) ? { backupAt: b.made } : {}) }, pics };
+  return { next: { entries, favs: strs(s.favs), custom, lists: s.lists ? { place: merge(strs(s.lists.place), []), ejac: merge(strs(s.lists.ejac), []), fore: s.lists.fore ? merge(strs(s.lists.fore), []) : [...FORE] } : oldLists({ places: strs(s.places), ejac: strs(s.ejac) }), edits, hidden: strs(s.hidden), gadgets, look: validLook(s.look), sc: { fav: strs(s.sc?.fav), hide: strs(s.sc?.hide) }, yn: strs(s.yn), talk: strs(s.talk), hold: cleanHold(s.hold), ...(/^\d{4}-\d\d-\d\d$/.test(b.made) ? { backupAt: b.made } : {}) }, pics };
 }
 $("#view").innerHTML = `<p class="mut" role="status">Wczytuję dane…</p>`;
 load().catch(e => { if (!PREVIEW) throw e; db = null; }).then(() => { ready = true; applyLook(state.look); lockNow(); render(); dropOldPics(); if (savedDraft) openForm(savedDraft, false); navigator.storage?.persist?.().catch(() => {}); })
