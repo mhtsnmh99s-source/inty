@@ -151,24 +151,46 @@ Które nasze zdjęcie zabierasz ze sobą na koniec świata?
 Czego życzysz nam na następne dziesięć lat?
 Dlaczego właśnie ja?`] };
 const TALK_ALL = Object.entries(TALKS).flatMap(([k, [, , t]]) => t.split("\n").map((text, i) => ({ id: k + i, kind: k, text })));
-const talk = { kind: "", now: null, first: "", busy: false };
+const TALK_KINDS = { ...TALKS, w: ["Własne", "✏️"], fav: ["Ulubione", "♥"] };
+const talk = { kind: "", now: "", first: "", busy: false, item: null };
+const talkAll = () => [...TALK_ALL, ...(state.talkOwn || []).map(q => ({ ...q, kind: "w" }))], talkFav = id => (state.talkFav || []).includes(id);
+const talkPool = k => talkAll().filter(q => !k || (k === "fav" ? talkFav(q.id) : q.kind === k));
+const cleanTalk = l => (Array.isArray(l) ? l : []).filter(q => /^w[\w-]+$/.test(q?.id) && typeof q.text === "string" && q.text.trim()).map(q => ({ id: q.id, text: q.text.trim().slice(0, 240) }));
 function talkView() {
-  const q = talk.now;
-  return `<h1>Rozmowa</h1><div class="chips">${[["", "Wszystkie"], ...Object.entries(TALKS).map(([k, [n, ico]]) => [k, `${ico} ${n}`])].map(([k, n]) => `<button class="chip" data-act="talkkind" data-v="${k}" aria-pressed="${talk.kind === k}">${n}</button>`).join("")}</div>
-  <div class="bubble" aria-live="polite">${q ? `<span>${TALKS[q.kind][1]} ${TALKS[q.kind][0]}</span><p>${esc(q.text)}</p>` : `<b aria-hidden="true">💬</b><p>Odłóżcie resztę świata na chwilę</p>`}</div>
-  <p class="mut" style="text-align:center">${q ? `Odpowiadacie oboje. Zaczyna ${talk.first}.` : "Losujecie pytanie i oboje na nie odpowiadacie. Bez pośpiechu i bez oceniania."}</p>
-  <div class="stack"><button class="btn" data-act="talkroll">${q ? "Następne pytanie" : "Losuj pytanie"}</button></div>`;
+  const q = talkAll().find(x => x.id === talk.now), n = talkPool(talk.kind).length, favs = talk.kind === "fav" ? talkPool("fav") : [], on = q && talkFav(q.id);
+  const none = talk.kind === "fav" ? "Dotknij serduszka przy pytaniu, a trafi tutaj" : "Własne pytania dodasz w zakładce Dane";
+  return `<h1>Rozmowa</h1><div class="chips">${[["", "Wszystkie"], ...Object.entries(TALK_KINDS).map(([k, [t, ico]]) => [k, `${ico} ${t}`])].map(([k, t]) => `<button class="chip" data-act="talkkind" data-v="${k}" aria-pressed="${talk.kind === k}">${t}</button>`).join("")}</div>
+  <div class="bubble" aria-live="polite">${q ? `<button class="heart" data-act="talkheart" data-v="${esc(q.id)}" aria-pressed="${on}" aria-label="Ulubione pytanie">${on ? "♥" : "♡"}</button><span>${TALK_KINDS[q.kind][1]} ${TALK_KINDS[q.kind][0]}</span><p>${esc(q.text)}</p>` : `<b aria-hidden="true">💬</b><p>${n ? "Odłóżcie resztę świata na chwilę" : none}</p>`}</div>
+  ${n || q ? `<p class="mut" style="text-align:center">${q ? `Odpowiadacie oboje. Zaczyna ${talk.first}.` : "Losujecie pytanie i oboje na nie odpowiadacie. Bez pośpiechu i bez oceniania."}</p>` : ""}
+  <div class="stack">${talk.kind === "w" && !n ? `<button class="btn" data-act="talkitem" data-v="">Dodaj własne pytanie</button>` : `<button class="btn" data-act="talkroll" ${n ? "" : "disabled"}>${q ? "Następne pytanie" : "Losuj pytanie"}</button>`}</div>
+  ${favs.length ? `<h2>Ulubione pytania (${favs.length})</h2><div class="opts asks">${favs.map(x => `<button data-act="talkshow" data-v="${esc(x.id)}">${esc(x.text)}</button>`).join("")}</div>` : ""}`;
 }
+const talkEditHtml = () => { const l = state.talkOwn || []; return `${head("Własne pytania", "", "Gotowe")}<div><p class="mut">${l.length ? "Dotknij pytania, aby je zmienić. Kosz usuwa." : "Nie masz jeszcze własnych pytań. Będą się losować razem z pozostałymi."}</p><div class="stack"><button class="btn" data-act="talkitem" data-v="">Dodaj własne pytanie</button></div>${l.length ? `<div class="opts asks">${l.map(q => row("talkitem", q.id, "", q.text, "talkdel")).join("")}</div>` : ""}</div>`; };
+const talkItemHtml = () => `${head(talk.item ? "Pytanie" : "Nowe pytanie")}<div><textarea id="talk-text" maxlength="240" aria-label="Treść pytania" placeholder="O co chcesz zapytać?">${esc((state.talkOwn || []).find(q => q.id === talk.item)?.text || "")}</textarea><div class="stack"><button class="btn" data-act="talksave">Zapisz</button></div></div>`;
+const nextFirst = () => talk.first ? (talk.first === "ona" ? "on" : "ona") : oneOf(["ona", "on"]);
 const talkActs = {
-  talkkind: v => { if (talk.kind === v) return; talk.kind = v; if (talk.now && v && talk.now.kind !== v) talk.now = null; render(); },
+  talkkind: v => { if (talk.kind === v) return; talk.kind = v; if (!talkPool(v).some(q => q.id === talk.now)) talk.now = ""; render(); },
+  talkshow: v => { talk.now = v; talk.first = nextFirst(); render(); scrollTo(0, 0); },
+  talkheart: async v => { const on = talkFav(v); if (await commit(s => { const l = (s.talkFav || []).filter(x => x !== v); s.talkFav = on ? l : [...l, v]; })) render(); },
   // Pytanie wraca dopiero wtedy, gdy przejdą wszystkie pozostałe z wybranego rodzaju, także po zamknięciu aplikacji.
   talkroll: async () => {
     if (talk.busy) return; talk.busy = true;
     try {
-      const all = TALK_ALL.filter(q => !talk.kind || q.kind === talk.kind), seen = new Set(state.talk || []); let left = all.filter(q => !seen.has(q.id));
-      if (!left.length) { all.forEach(q => seen.delete(q.id)); left = all.filter(q => q !== talk.now); }
+      const all = talkPool(talk.kind), seen = new Set(state.talk || []); if (!all.length) return; let left = all.filter(q => !seen.has(q.id));
+      if (!left.length) { all.forEach(q => seen.delete(q.id)); left = all.length > 1 ? all.filter(q => q.id !== talk.now) : all; }
       const q = oneOf(left); seen.add(q.id); if (!await commit(s => { s.talk = [...seen]; })) return;
-      talk.now = q; talk.first = talk.first ? (talk.first === "ona" ? "on" : "ona") : oneOf(["ona", "on"]); if (ui.tab === "talk") { render(); scrollTo(0, 0); }
+      talk.now = q.id; talk.first = nextFirst(); if (ui.tab === "talk") { render(); scrollTo(0, 0); }
     } finally { talk.busy = false; }
+  },
+  talkedit: () => openSheet({ html: talkEditHtml }),
+  talkitem: v => { talk.item = v || null; openSheet({ html: talkItemHtml }); },
+  talksave: async () => {
+    const text = $("#talk-text").value.replace(/\s+/g, " ").trim(), id = talk.item; if (!text) return toast("Wpisz pytanie.");
+    if (talkAll().some(q => q.id !== id && q.text.toLowerCase() === text.toLowerCase())) return toast("To pytanie już jest na liście.");
+    if (await commit(s => { const l = s.talkOwn || []; s.talkOwn = id ? l.map(q => q.id === id ? { id, text } : q) : [...l, { id: "w" + crypto.randomUUID(), text }]; })) { closeSheet(); toast("Zapisano"); }
+  },
+  talkdel: async v => {
+    const q = (state.talkOwn || []).find(x => x.id === v); if (!q || !await ask(`Usunąć „${q.text}”?`, "Usuń")) return;
+    if (await commit(s => { s.talkOwn = s.talkOwn.filter(x => x.id !== v); for (const k of ["talk", "talkFav"]) s[k] = (s[k] || []).filter(x => x !== v); })) { if (talk.now === v) talk.now = ""; draw(); toast("Usunięto"); }
   },
 };
