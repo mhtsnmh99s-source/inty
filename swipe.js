@@ -9,7 +9,7 @@ const settleBack = el => { el.style.transition = "transform .18s ease-out"; el.s
 document.addEventListener("touchstart", e => {
   drag = null; const s = sheets.at(-1), t = e.touches[0];
   if (!s || sliding || e.touches.length > 1 || !$("#ask").hidden || !$("#lock").hidden || t.clientX > innerWidth * SWIPE_ZONE || !s.el.contains(e.target) || !s.el.querySelector("header [data-act=close]")) return;
-  if (e.target.closest("input[type=range]") || (e.target === document.activeElement && e.target.matches("input,textarea") && t.clientX > 30) || scrolledX(e.target, s.el)) return;
+  if (e.target.closest("input[type=range],[data-noswipe]") || (e.target === document.activeElement && e.target.matches("input,textarea") && t.clientX > 30) || scrolledX(e.target, s.el)) return;
   drag = { s, x: t.clientX, y: t.clientY, at: e.timeStamp, dx: 0, on: false };
 }, { passive: true });
 document.addEventListener("touchmove", e => {
